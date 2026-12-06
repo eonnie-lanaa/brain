@@ -283,6 +283,7 @@ class CronTest(unittest.TestCase):
         self.assertEqual(job.get("tz"), "UTC")
         self.assertEqual(job["schedule"], "45 0 * * *")
         self.assertTrue(job.get("catch_up"))
+        self.assertEqual(job.get("catch_up_hours"), 12)
 
 
 if __name__ == "__main__":

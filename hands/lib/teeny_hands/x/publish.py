@@ -118,6 +118,13 @@ def link_budget() -> Json:
     return rules.link_budget(_db())
 
 
+def reply_cap_status() -> Json:
+    """Today's replies against the cap and the cold-reply share
+    (`rules.reply_cap_status`). A read of the ledger: it writes nothing
+    and calls no one."""
+    return rules.reply_cap_status(_db())
+
+
 def slot(quote: bool = False) -> Json:
     """Whether an original post (with `quote`, a quote) would pass its lane's
     gap and day's cap now: {open: true}, or {why} with the refusal it would

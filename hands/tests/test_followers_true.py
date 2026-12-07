@@ -150,10 +150,12 @@ class FollowersTrueTest(unittest.TestCase):
         # json.loads recurses per nesting level, so a pulse answer nested
         # deeper than the interpreter can follow used to crash with a
         # RecursionError traceback instead of failing the read the way a
-        # refused answer does. 20000 deep breaks json.loads on both
-        # interpreters (about 600 on 3.11, about 10000 on 3.12).
+        # refused answer does. A million deep is beyond what any current
+        # interpreter's scanner can follow - the limit grows with the
+        # version (about 600 on 3.11, about 10000 on 3.12, deeper still
+        # on 3.14), so 20000-deep no longer breaks it everywhere.
         self.record(333)
-        self.pulse('{"status": "ok", "audience": ' + "[" * 20000 + "]" * 20000 + "}")
+        self.pulse('{"status": "ok", "audience": ' + "[" * 10**6 + "]" * 10**6 + "}")
         code, out = self.run_tool("record")
         self.assertEqual(code, 3, out)
         self.assertEqual(out["verdict"], "read_failed")

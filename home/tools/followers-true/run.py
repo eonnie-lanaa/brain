@@ -85,7 +85,8 @@ def read_raw():
         answer = json.loads(proc.stdout)
     except RecursionError:
         # A pulse answer nested deeper than this interpreter can parse
-        # (3.11's json scanner recurses per level; 600-deep fails there)
+        # (the json scanner recurses per level, and the depth it can
+        # follow grows with the interpreter version)
         # is a failed read, the same as a refused answer - name the cause
         # instead of crashing with a traceback (thread-walk treats a
         # broker answer nested too deeply the same way).

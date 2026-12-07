@@ -427,11 +427,14 @@ def reply_cap_status(conn: sqlite3.Connection) -> dict[str, Any]:
     one. `reserve_source` is `default` or `env`; `clamped` says the env
     value was an integer outside 0..cap and `reply_reserve()` moved it into
     range. A ledger that cannot be read is an error, never a guessed count.
+    `day` and `replies_today` come from one clock read, so a UTC-midnight
+    straddle cannot label yesterday's count with today's date.
     """
+    now = hand.now()
     try:
         cap = reply_cap()
         reserve = reply_reserve()
-        sent = replies_today(conn)
+        sent = replies_today(conn, now=now)
     except sqlite3.Error as exc:
         raise hand.HandError(f"reply ledger could not be read: {exc}") from exc
     raw = hand.setting("X_REPLY_RESERVE")
@@ -442,10 +445,9 @@ def reply_cap_status(conn: sqlite3.Connection) -> dict[str, Any]:
             value = float(raw)
         except ValueError:
             value = None
-        if value is not None:
+        if value is not None and value == value:  # NaN is not a setting
             source = "env"
             clamped = value < 0 or value > cap
-    now = hand.now()
     day = datetime.fromtimestamp(now, tz=timezone.utc).strftime("%Y-%m-%d")
     cold_ceiling = cap - reserve
     return {
@@ -565,9 +567,10 @@ def quotes_today(conn: sqlite3.Connection) -> int:
                             (now - (now % 86400.0),)).fetchone()[0])
 
 
-def replies_today(conn: sqlite3.Connection) -> int:
-    """Replies in the own-post ledger this UTC day."""
-    now = hand.now()
+def replies_today(conn: sqlite3.Connection, now: float | None = None) -> int:
+    """Replies in the own-post ledger this UTC day. `now` is one shared clock
+    read when the caller already took one (`reply_cap_status`); otherwise now."""
+    now = hand.now() if now is None else now
     return int(conn.execute("SELECT count(*) FROM x_posts WHERE kind = 'reply' AND created_at >= ?",
                             (now - (now % 86400.0),)).fetchone()[0])
 

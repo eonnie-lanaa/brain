@@ -22,6 +22,7 @@ content list (teeny_hands.guard.judge.RULES) is the only content rule.
 from __future__ import annotations
 
 import random
+import sqlite3
 import sys
 from typing import Any, Mapping
 
@@ -112,6 +113,14 @@ def _db():
     return conn
 
 
+def _read_db():
+    # The reply-cap probe reads the ledger and writes nothing: open it
+    # read-only, so a missing ledger is an error instead of a created file
+    # (profile.py opens its cache the same way).
+    path = hand.root() / "state" / "hands.db"
+    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+
+
 def link_budget() -> Json:
     """Today's link posts against the cap (`rules.link_budget`). A read of
     the ledger: it writes nothing and calls no one."""
@@ -122,7 +131,10 @@ def reply_cap_status() -> Json:
     """Today's replies against the cap and the cold-reply share
     (`rules.reply_cap_status`). A read of the ledger: it writes nothing
     and calls no one."""
-    return rules.reply_cap_status(_db())
+    try:
+        return rules.reply_cap_status(_read_db())
+    except sqlite3.Error as exc:
+        raise hand.HandError(f"reply ledger could not be read: {exc}") from exc
 
 
 def slot(quote: bool = False) -> Json:

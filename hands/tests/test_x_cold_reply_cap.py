@@ -8,13 +8,11 @@ probe so the next audit can tell "didn't work" from "never shipped".
 """
 
 import os
-import sqlite3
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "hands" / "lib"))
@@ -160,17 +158,31 @@ class ProbeFailure(Scratch):
         import io
         import json
 
-        with mock.patch("teeny_hands.x.publish._read_db",
-                         side_effect=sqlite3.OperationalError("database is locked")):
+        # A root with no ledger at all — and a `#` in its name, so an
+        # opener that interpolates the raw path into a URI would truncate
+        # it, drop `mode=ro`, and create a stray file instead of failing.
+        fresh = Path(self.tmp.name) / "led#ger"
+        (fresh / "secrets").mkdir(parents=True)
+        (fresh / "secrets" / "teeny.env").write_text("MIND=1\n")
+        before = sorted(p.name for p in Path(self.tmp.name).iterdir())
+        os.environ["TEENY_ROOT"] = str(fresh)
+        hand._ENV_CACHE = None
+        try:
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 code = hand.run("x", cli.parser(), ["reply-cap"])
+        finally:
+            os.environ["TEENY_ROOT"] = self.tmp.name
+            hand._ENV_CACHE = None
         self.assertEqual(code, 1)
         line = json.loads(buf.getvalue().strip().splitlines()[-1])
         self.assertFalse(line["ok"])
         self.assertIn("error", line)
         self.assertNotIn("replies_today", line)
         self.assertNotIn("cold_open", line)
+        self.assertFalse((fresh / "state" / "hands.db").exists())
+        self.assertEqual(sorted(p.name for p in Path(self.tmp.name).iterdir()),
+                         before)
 
     def test_day_rollover_resets_the_count(self):
         day_start = NOW - (NOW % 86400.0)

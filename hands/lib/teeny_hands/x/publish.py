@@ -116,9 +116,11 @@ def _db():
 def _read_db():
     # The reply-cap probe reads the ledger and writes nothing: open it
     # read-only, so a missing ledger is an error instead of a created file
-    # (profile.py opens its cache the same way).
+    # (profile.py opens its cache the same way). Encode the path as a URI
+    # first: a raw `#` or `?` in the root would truncate the URI and drop
+    # `mode=ro`, opening the truncated path read-write instead.
     path = hand.root() / "state" / "hands.db"
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
 
 
 def link_budget() -> Json:

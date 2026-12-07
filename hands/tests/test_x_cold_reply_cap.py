@@ -139,6 +139,14 @@ class ReserveEnv(Scratch):
         self.assertEqual(status["env_raw"], "many")
         self.assertFalse(status["clamped"])
 
+    def test_nan_env_keeps_default(self):
+        self.set_reserve("nan")
+        self.assertEqual(posting_rules.reply_reserve(), 35)
+        status = publish.reply_cap_status()
+        self.assertEqual(status["reserve_source"], "default")
+        self.assertEqual(status["env_raw"], "nan")
+        self.assertFalse(status["clamped"])
+
 
 class ProbeFailure(Scratch):
     def test_ledger_read_failure_is_a_hand_error(self):
@@ -152,7 +160,7 @@ class ProbeFailure(Scratch):
         import io
         import json
 
-        with mock.patch("teeny_hands.x.publish._db",
+        with mock.patch("teeny_hands.x.publish._read_db",
                          side_effect=sqlite3.OperationalError("database is locked")):
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):

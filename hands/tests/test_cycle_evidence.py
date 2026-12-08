@@ -233,6 +233,19 @@ class TriedBeforeTest(Tmp):
         self.assertNotIn("private words", json.dumps(got))
         self.assertEqual(got["evolve_failed"][0]["id"], "g16c2")  # newest generation first
 
+    def test_a_failed_change_with_a_non_numeric_generation_still_lists(self):
+        archive = self.state / "evolve" / "archive.jsonl"
+        archive.parent.mkdir(parents=True)
+        rows = [
+            {"id": "g2c1", "gen": 2, "verdict": "rejected", "title": "numeric gen"},
+            {"id": "aa-1", "gen": "aa/20261208T000000Z", "verdict": "rejected", "title": "string gen"},
+        ]
+        archive.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        got = cycle_gather.tried_before(self.state, "2026-12-03")
+        by = {e["id"]: e for e in got["evolve_failed"]}
+        self.assertEqual(sorted(by), ["aa-1", "g2c1"])
+        self.assertEqual(got["evolve_failed"][0]["id"], "g2c1")  # numeric generations sort first
+
 
 class GatherSectionsTest(Tmp):
     def test_each_new_section_fails_on_its_own(self):

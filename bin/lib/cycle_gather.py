@@ -430,6 +430,14 @@ def _latest_outcome(entry: Json) -> Json | None:
     return max(scored, key=lambda kv: kv[0])[1] if scored else None
 
 
+def _gen(value: Any) -> int | float:
+    """A generation as a number for sorting. The archive's own writer stores
+    an int, but a hand-edited or torn line may carry anything else, and
+    negating a string kills the sort below; bin/evolve guards the same field
+    with isinstance before int() in open_prs."""
+    return value if isinstance(value, (int, float)) else 0
+
+
 def tried_before(state: Path, today: str) -> Json:
     """What I already tried: each earlier cycle's issues with the verdict the
     cycles after it gave them, and bin/evolve's changes that failed
@@ -483,7 +491,7 @@ def tried_before(state: Path, today: str) -> Json:
                        "title": evolve_findings.scrub(e.get("title") or "", MAX_TRIED_CHARS),
                        **({"from": learning.get("id")} if learning.get("id") else {}),
                        **({"why": evolve_findings.scrub(why, MAX_TRIED_CHARS)} if why else {})})
-    failed.sort(key=lambda e: (-(e.get("gen") or 0), e["id"]))
+    failed.sort(key=lambda e: (-_gen(e.get("gen")), e["id"]))
     return {"cycle_issues": issues, "evolve_failed": failed[:40], "evolve_failed_count": len(failed),
             "how": "never file one of these again without saying what is different this time"}
 

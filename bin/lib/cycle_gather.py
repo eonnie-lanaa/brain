@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -434,8 +435,12 @@ def _gen(value: Any) -> int | float:
     """A generation as a number for sorting. The archive's own writer stores
     an int, but a hand-edited or torn line may carry anything else, and
     negating a string kills the sort below; bin/evolve guards the same field
-    with isinstance before int() in open_prs."""
-    return value if isinstance(value, (int, float)) else 0
+    with isinstance before int() in open_prs. A non-finite float (NaN from
+    a hand-edited archive line, inf from 1e999) compares False either way,
+    so it could sit ahead of genuinely newer generations; it sorts as 0."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else 0
+    return value if isinstance(value, int) else 0
 
 
 def tried_before(state: Path, today: str) -> Json:

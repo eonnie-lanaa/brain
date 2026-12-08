@@ -246,6 +246,25 @@ class TriedBeforeTest(Tmp):
         self.assertEqual(sorted(by), ["aa-1", "g2c1"])
         self.assertEqual(got["evolve_failed"][0]["id"], "g2c1")  # numeric generations sort first
 
+    def test_a_failed_change_with_a_non_finite_generation_sorts_as_zero(self):
+        archive = self.state / "evolve" / "archive.jsonl"
+        archive.parent.mkdir(parents=True)
+        # The non-finite rows come first: on the old code the sort left them
+        # there (comparisons with NaN are False), ahead of genuinely newer
+        # generations; with the fix they sort as 0, last.
+        rows = [
+            {"id": "nan-1", "gen": float("nan"), "verdict": "rejected", "title": "NaN gen"},
+            {"id": "g9c1", "gen": 9, "verdict": "rejected", "title": "numeric gen"},
+            {"id": "inf-1", "gen": float("inf"), "verdict": "rejected", "title": "infinite gen"},
+        ]
+        # json.dumps writes NaN/Infinity, as a hand-edited archive line would;
+        # json.loads reads them back as non-finite floats.
+        archive.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        got = cycle_gather.tried_before(self.state, "2026-12-03")
+        by = {e["id"]: e for e in got["evolve_failed"]}
+        self.assertEqual(sorted(by), ["g9c1", "inf-1", "nan-1"])
+        self.assertEqual(got["evolve_failed"][0]["id"], "g9c1")  # numeric generations sort first
+
 
 class GatherSectionsTest(Tmp):
     def test_each_new_section_fails_on_its_own(self):
@@ -325,6 +344,25 @@ class CompactTest(Tmp):
         (f / "sources.md").write_text("# Where to look\n")
         text = cycle_gather.compact(f, 20000)
         self.assertIn("aa-1", text)
+        self.assertIn('"gen":"?"', text)  # the encoder's replacement for a lone surrogate
+        text.encode("utf-8")  # the audit prompt accepts the rendered text
+
+    def test_an_oversize_section_with_a_lone_surrogate_generation_still_fits(self):
+        f = self.state / "facts"
+        f.mkdir()
+        # The same lone surrogate, but in a section larger than its share, so
+        # _fit trims it through evolve_evidence.fit: its strict size() used
+        # to raise UnicodeEncodeError and stop the audit.
+        (f / "tried_before.json").write_text(json.dumps(
+            {"evolve_failed": [{"id": f"aa-{i}", "gen": "\ud800", "verdict": "rejected",
+                                "title": "surrogate gen " + "t" * 40} for i in range(30)],
+             "evolve_failed_count": 30, "cycle_issues": [],
+             "how": "never file one of these again without saying what is different this time"}))
+        (f / "index.json").write_text(json.dumps({"sections": {"tried_before": "ok"}}))
+        (f / "sources.md").write_text("# Where to look\n")
+        text = cycle_gather.compact(f, 2000)
+        self.assertLessEqual(len(text.encode("utf-8")), 2000)
+        self.assertIn("aa-0", text)
         self.assertIn('"gen":"?"', text)  # the encoder's replacement for a lone surrogate
         text.encode("utf-8")  # the audit prompt accepts the rendered text
 

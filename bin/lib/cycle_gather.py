@@ -499,19 +499,25 @@ def tried_before(state: Path, today: str) -> Json:
 # --- a compact rendering, for an audit with no tools ------------------------------------------------
 
 
+def _utf8(text: str) -> bytes:
+    """TEXT as UTF-8 bytes, never raising: a lone surrogate becomes '?',
+    the encoder's replacement."""
+    return text.encode("utf-8", "replace")
+
+
 def _fit(value: Any, limit: int) -> str:
     """VALUE as compact JSON of at most LIMIT bytes: its longest lists cut
     from the end first (evolve_evidence.fit), then the text itself."""
     import evolve_evidence
 
-    text = json.dumps(value, separators=(",", ":"), ensure_ascii=False, default=str)
-    if len(text.encode("utf-8")) <= limit:
+    text = _utf8(json.dumps(value, separators=(",", ":"), ensure_ascii=False, default=str)).decode("utf-8")
+    if len(_utf8(text)) <= limit:
         return text
     if isinstance(value, dict):
         fitted = evolve_evidence.fit(json.loads(json.dumps(value, default=str)), max(0, limit - 32))
-        text = json.dumps({**fitted, "cut_to_fit": "its longest lists lost their tails"}, separators=(",", ":"),
-                          ensure_ascii=False)
-    raw = text.encode("utf-8")
+        text = _utf8(json.dumps({**fitted, "cut_to_fit": "its longest lists lost their tails"}, separators=(",", ":"),
+                                 ensure_ascii=False)).decode("utf-8")
+    raw = _utf8(text)
     if len(raw) <= limit:
         return text
     return raw[: max(0, limit - 24)].decode("utf-8", "ignore") + " …(cut to fit)"
@@ -574,15 +580,15 @@ def compact(facts: Path, budget: int, first: tuple[str, ...] = EVIDENCE_SECTIONS
             data[name] = _brief(name, json.loads((facts / f"{name}.json").read_text()))
         except (OSError, ValueError) as exc:
             data[name] = f"(unreadable: {type(exc).__name__})"
-        sizes[name] = len(json.dumps(data[name], separators=(",", ":"), ensure_ascii=False,
-                                     default=str).encode("utf-8"))
+        sizes[name] = len(_utf8(json.dumps(data[name], separators=(",", ":"), ensure_ascii=False,
+                                           default=str)))
     failed = {k: v for k, v in index.items() if v != "ok"}
     head = "Sections that failed to load: " + json.dumps(failed) + "\n" if failed else ""
     try:
         tail = "\n## sources\n" + (facts / "sources.md").read_text()[:2000]
     except OSError:
         tail = ""
-    overhead = len((head + tail).encode("utf-8")) + sum(len(f"\n## {n}\n".encode("utf-8")) for n in names)
+    overhead = len(_utf8(head + tail)) + sum(len(f"\n## {n}\n".encode("utf-8")) for n in names)
     left = max(0, budget - overhead)
     weight = {n: 2 if n in first else 1 for n in names}
     shares: dict[str, int] = {}

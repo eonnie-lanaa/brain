@@ -311,6 +311,23 @@ class CompactTest(Tmp):
         self.assertIn('"checks":{"SUCCESS":9}', github)
         self.assertNotIn("detailsUrl", github)
 
+    def test_a_lone_surrogate_generation_does_not_stop_the_audit(self):
+        f = self.state / "facts"
+        f.mkdir()
+        # As gather writes it: ensure_ascii escapes the lone surrogate, and
+        # compact reads it back as one.
+        (f / "tried_before.json").write_text(json.dumps(
+            {"evolve_failed": [{"id": "aa-1", "gen": "\ud800", "verdict": "rejected",
+                                "title": "surrogate gen"}],
+             "evolve_failed_count": 1, "cycle_issues": [],
+             "how": "never file one of these again without saying what is different this time"}))
+        (f / "index.json").write_text(json.dumps({"sections": {"tried_before": "ok"}}))
+        (f / "sources.md").write_text("# Where to look\n")
+        text = cycle_gather.compact(f, 20000)
+        self.assertIn("aa-1", text)
+        self.assertIn('"gen":"?"', text)  # the encoder's replacement for a lone surrogate
+        text.encode("utf-8")  # the audit prompt accepts the rendered text
+
 
 class FakeAsk:
     """A stand-in for bin/ask (CYCLE_ASK): it keeps its arguments and its

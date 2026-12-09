@@ -35,9 +35,11 @@ def setting(name: str, default: str | None = None) -> int:
         # int() also refuses over-long digit strings (Python's 4300-digit
         # limit), so treat those as a refusal too, not a crash.
         sys.exit(f"sandbox-runner: {name} must be a uid or gid")
-    if parsed > 2**32 - 1:
-        # setresuid/setresgid refuse ids past the uid_t/gid_t range with an
-        # OverflowError, so treat those as a refusal too, not a crash.
+    if parsed >= 2**32 - 1:
+        # 2**32 - 1 is (uid_t)-1, which setresuid/setresgid read as "leave
+        # this id unchanged", so it would silently defeat the drop and stay
+        # root; ids past the range crash with an OverflowError. Treat both
+        # as a refusal, not a crash or a silent no-op.
         sys.exit(f"sandbox-runner: {name} must be a uid or gid")
     return parsed
 

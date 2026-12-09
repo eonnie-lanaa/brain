@@ -703,10 +703,12 @@ def _run_sandboxed(copy: Path, command: list[str], timeout: float,
                     sandbox: str) -> tuple[int | None, str, str, str | None]:
     """COMMAND on COPY, in bwrap when SANDBOX says so, else not at all:
     candidate code is never run unsandboxed. (returncode or None, stdout,
-    stderr, None or "timeout" or "no-sandbox" or "too-large"). The output is
-    decoded with errors="replace" and capped at HAND_OUTPUT_MAX_BYTES per
-    stream, so a hand that prints bytes that are not UTF-8, or floods stdout
-    or stderr, is a refusal, not a crash or unbounded memory."""
+    stderr, None or "timeout" or "no-sandbox" or "too-large" or "not-utf8").
+    Stdout is decoded as strict UTF-8 and capped at HAND_OUTPUT_MAX_BYTES
+    per stream, so a hand that prints bytes that are not UTF-8, or floods
+    stdout or stderr, is a refusal, not a crash or unbounded memory.
+    Stderr is decoded with errors="replace": it is diagnostics only, and a
+    stray byte there must not refuse a hand whose stdout is clean."""
     if sandbox != "bwrap":
         return None, "", "", "no-sandbox"
     try:
@@ -720,7 +722,11 @@ def _run_sandboxed(copy: Path, command: list[str], timeout: float,
         return None, "", "", "timeout"
     if over:
         return None, "", "", "too-large"
-    return proc.returncode, out.decode(errors="replace"), err.decode(errors="replace"), None
+    try:
+        stdout = out.decode("utf-8")
+    except UnicodeDecodeError:
+        return None, "", "", "not-utf8"
+    return proc.returncode, stdout, err.decode(errors="replace"), None
 
 
 def check_cron(gate_root: Path, copy: Path, rules: BaseRules) -> Refusal | None:
@@ -964,6 +970,9 @@ def check_hands(copy: Path, changes: list[Change], base_tree: set[str],
             refused.append(Refusal(RULE_HAND, f"new hand {name} printed more than "
                                               f"{HAND_OUTPUT_MAX_BYTES} bytes"))
             continue
+        if why == "not-utf8":
+            refused.append(Refusal(RULE_HAND, f"new hand {name} did not print valid UTF-8"))
+            continue
         if code not in (0, 1, 2):
             refused.append(Refusal(RULE_HAND,
                                    f"new hand {name} exited {code} (the contract allows 0, 1, 2)"))
@@ -972,7 +981,7 @@ def check_hands(copy: Path, changes: list[Change], base_tree: set[str],
             parsed = json.loads(stdout.strip())
             if not isinstance(parsed, dict):
                 raise ValueError("not an object")
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError, RecursionError):
             refused.append(Refusal(RULE_HAND,
                                    f"new hand {name} did not print exactly one JSON object"))
             continue
@@ -992,6 +1001,10 @@ def check_hands(copy: Path, changes: list[Change], base_tree: set[str],
             refused.append(Refusal(RULE_CHECKS,
                                    f"hand {name}'s tests printed more than "
                                    f"{HAND_OUTPUT_MAX_BYTES} bytes"))
+            continue
+        if why == "not-utf8":
+            refused.append(Refusal(RULE_CHECKS,
+                                   f"hand {name}'s tests did not print valid UTF-8"))
             continue
         if code != 0:
             lines = [line for line in (stdout + stderr).splitlines()

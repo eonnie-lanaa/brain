@@ -84,8 +84,12 @@ class HealthTest(unittest.TestCase):
         # A digit string that parses but exceeds the uid/gid range (2**40)
         # crashed health() with OverflowError from setresuid/setresgid
         # instead of the clean (False, ...) refusal every other bad value gets.
+        # 4294967295 (2**32 - 1) itself is (uid_t)-1, which the calls read as
+        # "leave this id unchanged", so the drop would silently stay root.
         for env in ({"SANDBOX_UID": "1099511627776", "SANDBOX_GID": "1000"},
-                    {"SANDBOX_UID": "1000", "SANDBOX_GID": "1099511627776"}):
+                    {"SANDBOX_UID": "1000", "SANDBOX_GID": "1099511627776"},
+                    {"SANDBOX_UID": "4294967295", "SANDBOX_GID": "1000"},
+                    {"SANDBOX_UID": "1000", "SANDBOX_GID": "4294967295"}):
             with self.subTest(env=env):
                 (ok, why), _groups, setgid, setuid, ready = self.health(env)
                 self.assertEqual((ok, why), (False, REFUSAL))
@@ -93,13 +97,13 @@ class HealthTest(unittest.TestCase):
                 setgid.assert_not_called()
                 ready.assert_not_called()
 
-    def test_the_32_bit_maximum_still_drops(self):
+    def test_the_32_bit_maximum_below_the_sentinel_still_drops(self):
         (ok, why), groups, setgid, setuid, ready = self.health(
-            {"SANDBOX_UID": "4294967295", "SANDBOX_GID": "4294967295"})
+            {"SANDBOX_UID": "4294967294", "SANDBOX_GID": "4294967294"})
         self.assertEqual((ok, why), (True, "sidecar ok"))
         groups.assert_called_once_with([])
-        setgid.assert_called_once_with(4294967295, 4294967295, 4294967295)
-        setuid.assert_called_once_with(4294967295, 4294967295, 4294967295)
+        setgid.assert_called_once_with(4294967294, 4294967294, 4294967294)
+        setuid.assert_called_once_with(4294967294, 4294967294, 4294967294)
         ready.assert_called_once()
 
     def test_plain_digits_still_drop_and_report_the_sidecar(self):

@@ -198,6 +198,8 @@ cat >"$fx/AGENTS.md" <<'EOF'
 | `xylophone` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#xylophone) |
 | `wren` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#wren) |
 | `noisy` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#noisy) |
+| `nonutf8` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#nonutf8) |
+| `flood` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#flood) |
 | `bare` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#bare) |
 | `bom` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#bom) |
 EOF
@@ -297,6 +299,65 @@ class TestNoisy(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
         out = json.loads(proc.stdout)
         self.assertIsInstance(out, dict)
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+}
+# A new hand that breaks the contract: it prints bytes that are not valid
+# UTF-8, so the probe must refuse it, not crash the gate decoding stdout.
+hand_nonutf8() {
+  cat >"$fx/hands/nonutf8" <<'EOF'
+#!/bin/sh
+# hands/nonutf8: prints bytes that are not valid UTF-8.
+python3 -c "import sys; sys.stdout.buffer.write(b'\xff{}')"
+EOF
+  chmod +x "$fx/hands/nonutf8"
+  cat >"$fx/hands/tests/test_nonutf8.py" <<'EOF'
+"""hands/tests/test_nonutf8.py: the nonutf8 hand prints one JSON object."""
+import subprocess
+import unittest
+from pathlib import Path
+
+HAND = Path(__file__).resolve().parents[1] / "nonutf8"
+
+class TestNonutf8(unittest.TestCase):
+    def test_one_object(self):
+        proc = subprocess.run([str(HAND)], capture_output=True, timeout=30)
+        self.assertEqual(proc.returncode, 0)
+        # The bytes are not valid UTF-8: the test checks the shape in bytes,
+        # it does not decode the answer (that raises UnicodeDecodeError).
+        self.assertTrue(proc.stdout.startswith(b"\xff"))
+        self.assertTrue(proc.stdout.rstrip().endswith(b"}"))
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+}
+# A new hand that breaks the contract: it floods stdout far past the gate's
+# per-stream cap, so the probe must refuse it, not hold it all in memory.
+hand_flood() {
+  cat >"$fx/hands/flood" <<'EOF'
+#!/bin/sh
+# hands/flood: prints far more than the gate reads from one hand.
+python3 -c "import sys; sys.stdout.write('{' * 2000000)"
+EOF
+  chmod +x "$fx/hands/flood"
+  cat >"$fx/hands/tests/test_flood.py" <<'EOF'
+"""hands/tests/test_flood.py: the flood hand prints one JSON object."""
+import subprocess
+import unittest
+from pathlib import Path
+
+HAND = Path(__file__).resolve().parents[1] / "flood"
+
+class TestFlood(unittest.TestCase):
+    def test_one_object(self):
+        proc = subprocess.run([str(HAND)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0)
+        # Far more than the gate reads from one hand: the test checks the
+        # size only, it does not json.loads the answer.
+        self.assertGreater(len(proc.stdout), 1000000)
 
 if __name__ == "__main__":
     unittest.main()
@@ -597,6 +658,29 @@ else
   # Without a sandbox the probe and the hands' tests are skipped, never run
   # unsandboxed; the shellcheck half of the checks rule still catches it.
   refuses "a new hand printing two JSON objects is refused (shellcheck half)" checks
+fi
+
+branch
+hand_nonutf8
+commit
+if [ "$have_sandbox" = 1 ]; then
+  refuses "a new hand printing bytes that are not UTF-8 is refused" hand-contract
+else
+  # Without a sandbox the probe is skipped, never run unsandboxed, so the
+  # undecodable answer passes here; the probe is the only check that
+  # would catch it.
+  passes "a new hand printing bytes that are not UTF-8 passes without a sandbox (probe skipped)"
+fi
+
+branch
+hand_flood
+commit
+if [ "$have_sandbox" = 1 ]; then
+  refuses "a new hand flooding stdout is refused" hand-contract
+else
+  # Without a sandbox the probe is skipped, never run unsandboxed, so the
+  # flood passes here; the probe is the only check that would catch it.
+  passes "a new hand flooding stdout passes without a sandbox (probe skipped)"
 fi
 
 branch

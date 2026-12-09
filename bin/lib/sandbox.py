@@ -452,11 +452,23 @@ def health(jobs: Path, env: Any = None) -> tuple[bool, str]:
     env = os.environ if env is None else env
     if os.geteuid() == 0:
         uid, gid = env.get("SANDBOX_UID", ""), env.get("SANDBOX_GID", "")
-        if not (uid.isdigit() and gid.isdigit()) or int(uid) == 0:
+        # isdigit() is True for superscripts ("²") but int() refuses them, so a
+        # uid or gid written with one crashed health() with a ValueError instead
+        # of the clean refusal every other bad value gets (bin/sandbox-runner
+        # guards its own settings the same way; see #1179).
+        if not (uid.isdecimal() and gid.isdecimal()):
+            return False, "SANDBOX_UID and SANDBOX_GID must be set, and not root, to read the heartbeat"
+        try:
+            uid_n, gid_n = int(uid), int(gid)
+        except ValueError:
+            # int() also refuses over-long digit strings (Python's 4300-digit
+            # limit), so treat those as a refusal too, not a crash.
+            return False, "SANDBOX_UID and SANDBOX_GID must be set, and not root, to read the heartbeat"
+        if uid_n == 0:
             return False, "SANDBOX_UID and SANDBOX_GID must be set, and not root, to read the heartbeat"
         os.setgroups([])
-        os.setresgid(int(gid), int(gid), int(gid))
-        os.setresuid(int(uid), int(uid), int(uid))
+        os.setresgid(gid_n, gid_n, gid_n)
+        os.setresuid(uid_n, uid_n, uid_n)
     return sidecar_ready(jobs)
 
 

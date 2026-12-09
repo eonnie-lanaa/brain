@@ -84,15 +84,21 @@ class SettingTest(unittest.TestCase):
         # setresuid/setresgid refuse ids past 2**32 - 1 with an OverflowError,
         # so a setting written with one crashed the runner at its first
         # touch instead of the clean "must be a uid or gid" refusal every
-        # other bad value gets.
+        # other bad value gets. 2**32 - 1 itself is (uid_t)-1, which the
+        # calls read as "leave this id unchanged", so it would silently
+        # defeat the drop and stay root — it refuses too.
         for name in ("SANDBOX_UID", "SANDBOX_GID", "SANDBOX_TEST_UID", "SANDBOX_TEST_GID"):
             with self.subTest(name=name), mock.patch.dict(os.environ, {name: str(2**40)}):
                 with self.assertRaises(SystemExit) as caught:
                     self.setting(name)
                 self.assertIn("must be a uid or gid", str(caught.exception))
-        # 2**32 - 1 is the largest uid_t/gid_t value and still parses.
-        with mock.patch.dict(os.environ, {"SANDBOX_UID": str(2**32 - 1)}):
-            self.assertEqual(self.setting("SANDBOX_UID"), 2**32 - 1)
+            with self.subTest(name=name), mock.patch.dict(os.environ, {name: str(2**32 - 1)}):
+                with self.assertRaises(SystemExit) as caught:
+                    self.setting(name)
+                self.assertIn("must be a uid or gid", str(caught.exception))
+        # 2**32 - 2 is the largest uid_t/gid_t value that still parses.
+        with mock.patch.dict(os.environ, {"SANDBOX_UID": str(2**32 - 2)}):
+            self.assertEqual(self.setting("SANDBOX_UID"), 2**32 - 2)
 
 
 class CheckDropTest(unittest.TestCase):

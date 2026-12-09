@@ -72,11 +72,35 @@ class HealthTest(unittest.TestCase):
                     {"SANDBOX_UID": "1000", "SANDBOX_GID": ""},
                     {"SANDBOX_UID": "-1", "SANDBOX_GID": "1000"},
                     {"SANDBOX_GID": "1000"},
-                    {"SANDBOX_UID": "0", "SANDBOX_GID": "1000"}):
+                    {"SANDBOX_UID": "0", "SANDBOX_GID": "1000"},
+                    {"SANDBOX_UID": "1000", "SANDBOX_GID": "0"}):
             with self.subTest(env=env):
-                (ok, why), _groups, _setgid, setuid, _ready = self.health(env)
+                (ok, why), _groups, setgid, setuid, _ready = self.health(env)
                 self.assertEqual((ok, why), (False, REFUSAL))
                 setuid.assert_not_called()
+                setgid.assert_not_called()
+
+    def test_a_uid_or_gid_past_the_32_bit_range_is_a_clean_refusal_not_a_crash(self):
+        # A digit string that parses but exceeds the uid/gid range (2**40)
+        # crashed health() with OverflowError from setresuid/setresgid
+        # instead of the clean (False, ...) refusal every other bad value gets.
+        for env in ({"SANDBOX_UID": "1099511627776", "SANDBOX_GID": "1000"},
+                    {"SANDBOX_UID": "1000", "SANDBOX_GID": "1099511627776"}):
+            with self.subTest(env=env):
+                (ok, why), _groups, setgid, setuid, ready = self.health(env)
+                self.assertEqual((ok, why), (False, REFUSAL))
+                setuid.assert_not_called()
+                setgid.assert_not_called()
+                ready.assert_not_called()
+
+    def test_the_32_bit_maximum_still_drops(self):
+        (ok, why), groups, setgid, setuid, ready = self.health(
+            {"SANDBOX_UID": "4294967295", "SANDBOX_GID": "4294967295"})
+        self.assertEqual((ok, why), (True, "sidecar ok"))
+        groups.assert_called_once_with([])
+        setgid.assert_called_once_with(4294967295, 4294967295, 4294967295)
+        setuid.assert_called_once_with(4294967295, 4294967295, 4294967295)
+        ready.assert_called_once()
 
     def test_plain_digits_still_drop_and_report_the_sidecar(self):
         (ok, why), groups, setgid, setuid, ready = self.health(

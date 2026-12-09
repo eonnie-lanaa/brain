@@ -464,7 +464,11 @@ def health(jobs: Path, env: Any = None) -> tuple[bool, str]:
             # int() also refuses over-long digit strings (Python's 4300-digit
             # limit), so treat those as a refusal too, not a crash.
             return False, "SANDBOX_UID and SANDBOX_GID must be set, and not root, to read the heartbeat"
-        if uid_n == 0:
+        if uid_n == 0 or gid_n == 0 or uid_n > 2**32 - 1 or gid_n > 2**32 - 1:
+            # A root gid keeps the root group after the uid drop, and a uid or
+            # gid past the 32-bit range crashes setresuid/setresgid with an
+            # OverflowError, so refuse those the same way as every other bad
+            # value instead of dropping or crashing.
             return False, "SANDBOX_UID and SANDBOX_GID must be set, and not root, to read the heartbeat"
         os.setgroups([])
         os.setresgid(gid_n, gid_n, gid_n)

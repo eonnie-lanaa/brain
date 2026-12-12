@@ -124,6 +124,15 @@ def _scalar(raw):
                 raise ConfigError(
                     [f"text after closing quote in single-quoted scalar: {text!r}"])
             return text[1:-1].replace("''", "'")
+        # A raw control character is not YAML-printable (tab excepted):
+        # json.loads refuses a raw C0 byte, which would send it to the
+        # fallback below to be echoed verbatim, and it happily takes a
+        # raw DEL or C1. An escaped one (\x01, \e) is YAML's way to
+        # spell it and stays fine; the raw byte is a torn paste.
+        if any(ch != "\t" and (ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x84
+                                or 0x86 <= ord(ch) <= 0x9F)
+               for ch in text[1:-1]):
+            raise ConfigError([f"bad double-quoted scalar: {text!r}"])
         try:
             decoded = json.loads(text)
         except ValueError:

@@ -419,6 +419,14 @@ class DripsplanTest(unittest.TestCase):
                          "entries: [a/one]\nweights: [100]\n")
         with self.assertRaises(config.ConfigError):
             config.read(bad)
+        # A raw control byte inside the quotes is not YAML-printable,
+        # however it is spelled as an escape: it must refuse, not echo.
+        for raw in ("a\x01b", "a\x7fb", "a\x86b"):
+            torn = self.write("torn.yaml",
+                              f'recipient: "{raw}"\n'
+                              "entries: [a/one]\nweights: [100]\n")
+            with self.subTest(raw=raw), self.assertRaises(config.ConfigError):
+                config.read(torn)
 
     def test_a_list_item_after_a_top_level_key_is_refused(self):
         # `- c/two` belongs to no list once `note:` has begun a new key;

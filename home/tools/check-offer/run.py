@@ -84,29 +84,37 @@ def _list_marker_can_start(text, in_paragraph, popped):
     return (marker, sep, rest) if can_start else None
 
 
-def _strip_html_comments(line, in_comment):
-    """LINE with HTML comment spans removed, and whether a comment is
-    still open at its end. A comment is not page text: a required line
-    inside one is as missing as one inside a code block. A `<!--` inside
-    a backtick code span is text, not a comment opener."""
-    out, i, code = [], 0, 0
+def _strip_html_comments(line, in_comment, code=0, ahead=""):
+    """LINE with HTML comment spans removed, whether a comment is still
+    open at its end, and the backtick run of a code span still open.
+    A comment is not page text: a required line inside one is as missing
+    as one inside a code block. A comment opener inside a backtick code
+    span is text, not a comment opener; a span may close on a later line
+    of the paragraph (AHEAD), and a backtick run with no matching closer
+    in the paragraph is literal text, so a comment after it still opens."""
+    out, i = [], 0
     while i < len(line):
         if in_comment:
             end = line.find("-->", i)
             if end < 0:
-                return "".join(out), True
+                return "".join(out), True, code
             i, in_comment = end + 3, False
         elif line.startswith("<!--", i) and not code:
             i, in_comment = i + 4, True
         elif line[i] == "`":
             run = len(line[i:]) - len(line[i:].lstrip("`"))
-            code = 0 if run == code else (code or run)
+            if code:
+                if run == code:
+                    code = 0
+            elif re.search(r"(?<!`)" + "`" * run + r"(?!`)",
+                           line[i + run:] + "\n" + ahead):
+                code = run
             out.append(line[i:i + run])
             i += run
         else:
             out.append(line[i])
             i += 1
-    return "".join(out), in_comment
+    return "".join(out), in_comment, code
 
 
 def _visible_lines(page):
@@ -130,14 +138,15 @@ def _visible_lines(page):
     fence_base = 0
     in_paragraph = False
     in_comment = False
-    for line in page.splitlines():
-        if fence_char is None:
-            line, in_comment = _strip_html_comments(line, in_comment)
+    code_span = 0
+    raw_lines = page.splitlines()
+    for pos, line in enumerate(raw_lines):
         blank = not line.strip()
         lead, first_idx = _indent(line)
         if fence_char is not None:
             if not blank and fence_base > 0 and lead < fence_base:
-                # Enclosing list item ended; close its nested fence and process this line.
+                # Enclosing list item ended; close its nested fence and
+                # process this line as content, comment stripping included.
                 fence_char = None
                 fence_len = 0
                 fence_base = 0
@@ -149,8 +158,27 @@ def _visible_lines(page):
                         fence_len = 0
                         fence_base = 0
                 continue
+        keep0 = len(list_stack)
+        while keep0 > 0 and lead < list_stack[keep0 - 1][0]:
+            keep0 -= 1
+        base0 = list_stack[keep0 - 1][0] if keep0 else 0
+        if in_comment or in_paragraph or lead < base0 + 4:
+            # Not indented code: a four-column line continuing a paragraph
+            # still opens a comment, and an open comment still closes.
+            ahead = []
+            for following in raw_lines[pos + 1:]:
+                if not following.strip():
+                    break
+                ahead.append(following)
+            line, in_comment, code_span = _strip_html_comments(
+                line, in_comment, code_span, "\n".join(ahead))
+            blank = not line.strip()
+            lead, first_idx = _indent(line)
+        else:
+            code_span = 0
         if blank:
             in_paragraph = False
+            code_span = 0
             # CommonMark §5.2: an empty list item ends at a following blank line.
             while list_stack and list_stack[-1][1]:
                 list_stack.pop()

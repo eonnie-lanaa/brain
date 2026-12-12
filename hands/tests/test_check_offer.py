@@ -107,6 +107,27 @@ class CheckOfferTest(unittest.TestCase):
             self.assertTrue(any("[order]" in m for m in missing), missing)
             self.assertTrue(any("Taking requests" in m for m in missing), missing)
 
+    def test_a_comment_opener_that_is_code_or_unmatched_backtick_text(self):
+        # A comment opener inside a code span that closes on a later line
+        # is text; after an unmatched backtick it is a real comment; on
+        # the outdented line that ends a list-item fence it hides what
+        # follows; and indented code after a blank line opens nothing.
+        cases = (
+            ("`example\ncontinued <!--\nend`\n\n## Price\n", True),
+            ("An unmatched ` marker <!-- docs/offer.md -->\n## Price\n", True),
+            ("- ```\n  example\n<!--\n## Price\n-->\n", False),
+            ("## Notes\n\n    <!--\n\n## Price\n", True),
+        )
+        for replacement, price_visible in cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(page.read_text(encoding="utf-8").replace(
+                    "REMOVED", replacement), encoding="utf-8")
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertEqual(
+                    any("## Price" in m for m in missing),
+                    not price_visible, (replacement, missing))
+
     def test_fails_when_the_order_prefix_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             page, readme = self._copy_page(tmp, "[order]")

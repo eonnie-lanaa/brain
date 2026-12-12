@@ -82,7 +82,11 @@ class PostQueueTest(unittest.TestCase):
         # for a post that was already lost.
         for argv in (["add", "notes/past.md", "0", "2026-12-03T05:00:00Z", "--now", T0],
                      ["add", "notes/late.md", "--ready", T3, "--expires", T2, "--now", T0],
-                     ["add", "notes/same.md", "--ready", T3, "--expires", T3, "--now", T0]):
+                     ["add", "notes/same.md", "--ready", T3, "--expires", T3, "--now", T0],
+                     # Stored whole seconds: ready .100 and expiry .900
+                     # in one second are one stored instant, never due.
+                     ["add", "notes/fraction.md", "--ready", "2026-12-04T06:00:00.100Z",
+                      "--expires", "2026-12-04T06:00:00.900Z", "--now", T0]):
             with self.subTest(argv=argv):
                 code, _ = self.run_tool(*argv)
                 self.assertEqual(code, 1)

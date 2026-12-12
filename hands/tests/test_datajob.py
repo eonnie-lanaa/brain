@@ -110,6 +110,19 @@ class RunTest(DataJobCase):
         self.assertIn("stopped after 1 s", datajob.run(self.brain, "slow", "{}", timeout=1)["error"])
 
     @needs_jail
+    def test_a_job_printing_without_end_is_stopped_at_the_cap_not_read_whole(self):
+        # The cap is enforced while the job runs: capturing first and
+        # checking after let a flooding job grow this process past 2 GB
+        # inside a three-second timeout.
+        import time
+
+        self.job("flood", "import sys\nwhile True: sys.stdout.write('x' * 65536)\n")
+        started = time.monotonic()
+        got = datajob.run(self.brain, "flood", "{}", timeout=30)
+        self.assertIn("over", got["error"])
+        self.assertLess(time.monotonic() - started, 10)
+
+    @needs_jail
     def test_an_output_nested_too_deeply_is_not_json_not_a_crash(self):
         # json recurses per level: a job output nested past the limit is a
         # RecursionError, not a ValueError, and it is still not JSON.

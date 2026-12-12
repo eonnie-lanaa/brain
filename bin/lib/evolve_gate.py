@@ -695,7 +695,14 @@ def _read_capped(proc: subprocess.Popen, limit: int,
                 proc.kill()
                 proc.wait()
                 return bytes(out), bytes(err), True
-    proc.wait()
+    # Both pipes at EOF is not the process exiting: a hand that closes
+    # stdout and stderr and then hangs must still hit the deadline.
+    try:
+        proc.wait(timeout=max(0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        raise subprocess.TimeoutExpired(proc.args, timeout) from None
     return bytes(out), bytes(err), False
 
 

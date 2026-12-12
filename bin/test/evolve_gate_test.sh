@@ -204,6 +204,7 @@ cat >"$fx/AGENTS.md" <<'EOF'
 | `nested` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#nested) |
 | `bare` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#bare) |
 | `bom` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#bom) |
+| `hang` | A new hand in the gate's tests | scripts | [docs](docs/hands.md#hang) |
 EOF
 g add -A
 g commit -q -m base
@@ -397,6 +398,37 @@ class TestNonutf8Json(unittest.TestCase):
         # it does not decode the answer (that raises UnicodeDecodeError).
         self.assertIn(b"\xff", proc.stdout)
         self.assertTrue(proc.stdout.rstrip().endswith(b"}"))
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+}
+# A new hand that breaks the contract: it closes stdout and stderr and
+# then hangs, so both pipes reach EOF while the process lives on — the
+# probe's deadline must cover the final wait, not just the reading.
+hand_hang() {
+  cat >"$fx/hands/hang" <<'EOF'
+#!/bin/sh
+# hands/hang: closes both streams and then hangs.
+exec 1>&- 2>&-
+sleep 10000
+EOF
+  chmod +x "$fx/hands/hang"
+  cat >"$fx/hands/tests/test_hang.py" <<'EOF'
+"""hands/tests/test_hang.py: the hang hand is present and executable.
+
+The hand itself closes its streams and hangs, so the test does not run
+it; the gate's probe is what must refuse it inside the deadline.
+"""
+import os
+import unittest
+from pathlib import Path
+
+HAND = Path(__file__).resolve().parents[1] / "hang"
+
+class TestHang(unittest.TestCase):
+    def test_present_and_executable(self):
+        self.assertTrue(os.access(HAND, os.X_OK))
 
 if __name__ == "__main__":
     unittest.main()
@@ -763,6 +795,18 @@ else
   # undecodable answer passes here; the probe is the only check that
   # would catch it.
   passes "a new hand printing non-UTF-8 bytes inside a JSON string passes without a sandbox (probe skipped)"
+fi
+
+branch
+hand_hang
+commit
+if [ "$have_sandbox" = 1 ]; then
+  refuses "a new hand closing both streams and hanging is refused" hand-contract
+  check "the hang refusal names the probe deadline" sh -c "jq -e '.refused[] | select(.rule == \"hand-contract\") | .detail | test(\"did not answer\")' '$scratch/out' >/dev/null"
+else
+  # Without a sandbox the probe is skipped, never run unsandboxed, so the
+  # hanging hand passes here; the probe is the only check that would catch it.
+  passes "a new hand closing both streams and hanging passes without a sandbox (probe skipped)"
 fi
 
 branch

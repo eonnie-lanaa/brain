@@ -140,8 +140,9 @@ def parse_probe(text: str) -> dict[str, Any]:
     width, height = video.get("width"), video.get("height")
     if not all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in (width, height)):
         raise ValueError("the clip has no size")
+    fmt = info.get("format") if isinstance(info.get("format"), dict) else {}
     try:
-        seconds = float((info.get("format") or {}).get("duration"))
+        seconds = float(fmt.get("duration"))
     except (TypeError, ValueError):
         raise ValueError("the clip has no length") from None
     if not math.isfinite(seconds) or seconds <= 0:

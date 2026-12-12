@@ -84,6 +84,17 @@ def _list_marker_can_start(text, in_paragraph, popped):
     return (marker, sep, rest) if can_start else None
 
 
+def _closes_span(run, text):
+    """Whether TEXT holds an unescaped backtick run of exactly RUN."""
+    for match in re.finditer(r"`+", text):
+        if len(match.group()) != run:
+            continue
+        slashes = len(text[:match.start()]) - len(text[:match.start()].rstrip("\\"))
+        if not slashes % 2:
+            return True
+    return False
+
+
 def _strip_html_comments(line, in_comment, code=0, ahead=""):
     """LINE with HTML comment spans removed, whether a comment is still
     open at its end, and the backtick run of a code span still open.
@@ -95,19 +106,35 @@ def _strip_html_comments(line, in_comment, code=0, ahead=""):
     out, i = [], 0
     while i < len(line):
         if in_comment:
-            end = line.find("-->", i)
-            if end < 0:
+            ends = [(line.find(mark, i), len(mark))
+                    for mark in ("-->", "--!>")]
+            ends = [(end, size) for end, size in ends if end >= 0]
+            if not ends:
                 return "".join(out), True, code
-            i, in_comment = end + 3, False
+            end, size = min(ends)
+            i, in_comment = end + size, False
         elif line.startswith("<!--", i) and not code:
-            i, in_comment = i + 4, True
+            # <!--> and <!---> are complete (abruptly closed) comments
+            # to a browser, not openers hiding the rest of the page.
+            if line.startswith("<!-->", i):
+                i += 5
+            elif line.startswith("<!--->", i):
+                i += 6
+            else:
+                i, in_comment = i + 4, True
         elif line[i] == "`":
             run = len(line[i:]) - len(line[i:].lstrip("`"))
+            # A backslash-escaped backtick is literal text in CommonMark,
+            # not a code-span opener or closer.
+            slashes = len(line[:i]) - len(line[:i].rstrip("\\"))
+            if slashes % 2:
+                out.append(line[i:i + run])
+                i += run
+                continue
             if code:
                 if run == code:
                     code = 0
-            elif re.search(r"(?<!`)" + "`" * run + r"(?!`)",
-                           line[i + run:] + "\n" + ahead):
+            elif _closes_span(run, line[i + run:] + "\n" + ahead):
                 code = run
             out.append(line[i:i + run])
             i += run

@@ -117,6 +117,13 @@ class CheckOfferTest(unittest.TestCase):
             ("An unmatched ` marker <!-- docs/offer.md -->\n## Price\n", True),
             ("- ```\n  example\n<!--\n## Price\n-->\n", False),
             ("## Notes\n\n    <!--\n\n## Price\n", True),
+            # An escaped backtick opens no span, so the comment after it
+            # is a real comment hiding the heading.
+            ("\\` example <!--\n## Price\n--> and `code`\n", False),
+            # Abruptly closed comments hide nothing after them.
+            ("<!-->\n## Price\n", True),
+            ("<!--->\n## Price\n", True),
+            ("<!-- note --!>\n## Price\n", True),
         )
         for replacement, price_visible in cases:
             with tempfile.TemporaryDirectory() as tmp:

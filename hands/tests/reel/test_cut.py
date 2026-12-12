@@ -266,7 +266,9 @@ class CommandTest(unittest.TestCase):
                     {"streams": [{"codec_type": "video"}], "format": "5"},
                     {"streams": [{"codec_type": "video", "duration": "nan"}],
                      "format": {"duration": "nan"}},
-                    {"streams": [{"codec_type": "video"}], "format": {"duration": "abc"}}):
+                    {"streams": [{"codec_type": "video"}], "format": {"duration": "abc"}},
+                    {"streams": [{"codec_type": ["video"]}], "format": {"duration": "5"}},
+                    {"streams": [{"codec_type": "video"}], "format": {"duration": True}}):
             with self.subTest(bad=bad), self.assertRaises(skitcut.CutError):
                 skitcut._probed(bad)
 

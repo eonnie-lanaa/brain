@@ -279,17 +279,21 @@ def _probed(info: dict[str, Any]) -> dict[str, Any]:
         raise CutError("a clip has no picture")
     streams = [s for s in info.get("streams") or [] if isinstance(s, dict)] \
         if isinstance(info.get("streams"), list) else []
-    kinds = {s.get("codec_type") for s in streams}
+    kinds = {s["codec_type"] for s in streams if isinstance(s.get("codec_type"), str)}
     fmt = info.get("format") if isinstance(info.get("format"), dict) else {}
-    try:
-        seconds = float(fmt.get("duration") or 0)
-    except (TypeError, ValueError):
-        seconds = 0.0
+
+    def length(value: Any) -> float:
+        # A bool is not a length, however float() reads it.
+        if isinstance(value, bool):
+            return 0.0
+        try:
+            return float(value or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    seconds = length(fmt.get("duration"))
     video = next((s for s in streams if s.get("codec_type") == "video"), {})
-    try:
-        video_seconds = float(video.get("duration") or 0) or seconds
-    except (TypeError, ValueError):
-        video_seconds = seconds
+    video_seconds = length(video.get("duration")) or seconds
     if not math.isfinite(video_seconds) or video_seconds <= 0:
         video_seconds = seconds
     if "video" not in kinds or not math.isfinite(seconds) or seconds <= 0:

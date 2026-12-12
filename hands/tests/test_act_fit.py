@@ -56,6 +56,15 @@ class FitOneTest(unittest.TestCase):
         value, _ = fit_one("é" * 20_000, 10_000)
         self.assertLessEqual(size(value), 10_000)
 
+    def test_a_value_nested_too_deeply_to_walk_recursively_is_still_cut(self):
+        # A hand's answer nested thousands deep is JSON like any other: the
+        # cut walks it without recursing, so it shrinks instead of dying of
+        # RecursionError and failing the draft turn it was meant to fit.
+        deep = json.loads('{"a":' + "[" * 2000 + "]" * 2000 + "}")
+        value, cut = fit_one(deep, 100)
+        self.assertTrue(cut)
+        self.assertLessEqual(size(value), 100)
+
     def test_a_limit_nothing_can_meet_stops(self):
         value, _ = fit_one({"ok": True, "n": 12345}, 2)
         self.assertEqual(value, {"ok": True, "n": 12345})

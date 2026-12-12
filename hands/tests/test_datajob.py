@@ -123,6 +123,16 @@ class RunTest(DataJobCase):
         self.assertLess(time.monotonic() - started, 10)
 
     @needs_jail
+    def test_a_job_flooding_stderr_and_exiting_at_once_is_still_over_the_cap(self):
+        # The while-running watch can miss a flood that lands and exits
+        # inside one poll interval; the cap is re-measured after exit, so
+        # this is the over-cap refusal, not an ok run with good JSON.
+        self.job("loud", "import sys\nsys.stderr.write('x' * 2000000)\nprint('{}')\n")
+        got = datajob.run(self.brain, "loud", "{}")
+        self.assertFalse(got["ok"], got)
+        self.assertIn("error output is over", got["error"])
+
+    @needs_jail
     def test_an_output_nested_too_deeply_is_not_json_not_a_crash(self):
         # json recurses per level: a job output nested past the limit is a
         # RecursionError, not a ValueError, and it is still not JSON.

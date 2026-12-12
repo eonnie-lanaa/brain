@@ -182,18 +182,30 @@ def _run_capped(scratch: Path, stdin: str, env: dict, abi: int, timeout: float):
                                 stdin=files["stdin"][0], stdout=files["stdout"][0],
                                 stderr=files["stderr"][0],
                                 preexec_fn=lambda: _jail(str(scratch), abi), start_new_session=True)
+        def over_cap():
+            return next((stream for stream, cap in caps.items()
+                         if os.fstat(files[stream][0]).st_size > cap), None)
+
         flooded = None
         deadline = time.monotonic() + timeout
         while proc.poll() is None:
-            flooded = next((stream for stream, cap in caps.items()
-                            if os.fstat(files[stream][0]).st_size > cap), None)
+            flooded = over_cap()
             if flooded or time.monotonic() >= deadline:
-                os.killpg(proc.pid, signal.SIGKILL)
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    # It exited between the poll and the kill: there is no
+                    # group left to stop, and its own exit is the result.
+                    proc.wait()
+                    break
                 proc.wait()
                 if not flooded:
                     raise subprocess.TimeoutExpired(proc.args, timeout)
                 break
             time.sleep(0.02)
+        # A job can flood a stream and exit inside one poll interval, so
+        # the caps are measured once more on what it actually left.
+        flooded = flooded or over_cap()
         read = {}
         for stream, cap in caps.items():
             os.lseek(files[stream][0], 0, os.SEEK_SET)

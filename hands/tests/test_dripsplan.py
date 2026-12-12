@@ -133,7 +133,14 @@ class DripsplanTest(unittest.TestCase):
                     "note: &a*b hello\n",
                     "recipient: !<tag:yaml.org,2002:str> bob\n",
                     "recipient: !e!foo bob\n",
-                    "entries: &e [a/one]\nweights: [100]\n"):
+                    "entries: &e [a/one]\nweights: [100]\n",
+                    # A marker with no name is no scalar either, and an
+                    # anchor inside the flow list reaches _scalar too.
+                    "recipient: &\n",
+                    "note: & bob\n",
+                    "note: *\n",
+                    "note: * bob\n",
+                    "entries: [&e a/one]\nweights: [100]\n"):
             body = raw if "entries:" in raw else raw + "entries: [a/one]\nweights: [100]\n"
             with self.subTest(raw=raw):
                 with self.assertRaises(config.ConfigError):

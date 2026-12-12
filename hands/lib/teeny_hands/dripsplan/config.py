@@ -73,7 +73,7 @@ def _single_closed(text):
 #: on an empty node, so it refuses too) are told apart by what follows the
 #: name: whitespace, a flow separator, or the end of the scalar.
 _YAML_NODE = re.compile(
-    r"^(?:&[^\s\[\]{},&!]+|\*[^\s\[\]{},*&!]+"
+    r"^(?:&[^\s\[\]{},&!]+|\*[^\s\[\]{},*&!]+|[&*](?=\s|\Z)"
     r"|!(?:<[^<>\s]+>|[A-Za-z0-9_-]+!(?:[^\s\[\]{},!]+)?"
     r"|![A-Za-z0-9_-]+|[^\s\[\]{},!]+)?)(?:\s|\Z)")
 

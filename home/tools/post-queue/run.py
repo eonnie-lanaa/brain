@@ -102,7 +102,11 @@ def parse_time(text):
 def fmt_time(dt):
     if dt is None:
         return None
-    return dt.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    utc = dt.astimezone(datetime.timezone.utc)
+    # strftime %Y does not zero-pad years below 1000 on every platform,
+    # which would store a time parse_time cannot read back.
+    return (f"{utc.year:04d}-{utc.month:02d}-{utc.day:02d}"
+            f"T{utc.hour:02d}:{utc.minute:02d}:{utc.second:02d}Z")
 
 
 def now_utc():

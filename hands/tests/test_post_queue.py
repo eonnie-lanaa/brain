@@ -90,6 +90,11 @@ class PostQueueTest(unittest.TestCase):
             with self.subTest(argv=argv):
                 code, _ = self.run_tool(*argv)
                 self.assertEqual(code, 1)
+        # A sub-1000 year must roundtrip through the stored format:
+        # a clean refusal, not a traceback from comparing against None.
+        code, _ = self.run_tool("add", "notes/old.md", "--expires",
+                                "0999-06-01T00:00:00Z", "--now", T0)
+        self.assertEqual(code, 1)
         self.assertEqual(post_queue.load_queue(self.queue), [])
         entry = self.add("notes/ok.md", expiry=T3, ready=T1)
         self.assertEqual(entry["status"], "queued")

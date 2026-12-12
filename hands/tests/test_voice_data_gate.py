@@ -128,6 +128,17 @@ class VoiceDataGateTest(unittest.TestCase):
                 if code:
                     self.assertEqual(out["reasons"], ["too many exact duplicates"])
 
+    def test_two_field_names_that_are_one_field_are_refused_not_merged(self):
+        # "x" and "x " canonicalise to one field; keeping either value
+        # would discard the other and could hide a duplicate or invent
+        # one, so the record is unreadable, like a key named twice.
+        entry = record(0)
+        entry["messages"][1]["x"] = "A"
+        entry["messages"][1]["x "] = "B"
+        code, out = self.gate([entry], {"r0": "own"})
+        self.assertEqual((code, out["pass"]), (2, False))
+        self.assertIn("names one field twice", out["error"])
+
     def test_input_it_cannot_read_exits_2_and_never_passes(self):
         good = json.dumps(record(0)) + "\n"
         labels = '{"r0": "own"}'

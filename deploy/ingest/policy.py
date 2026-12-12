@@ -225,8 +225,11 @@ def _count(value: Any) -> int | None:
 
 
 def _published(info: dict) -> str | None:
+    # A publication is not in the future: a stamp or a day decades out would
+    # sort as the newest thing forever. A day of slack for time zones.
+    latest = _dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(days=1)
     stamp = info.get("timestamp")
-    if isinstance(stamp, (int, float)) and not isinstance(stamp, bool) and 0 < stamp < 4_102_444_800:
+    if isinstance(stamp, (int, float)) and not isinstance(stamp, bool) and 0 < stamp < latest.timestamp():
         return _dt.datetime.fromtimestamp(stamp, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     day = info.get("upload_date")
     if isinstance(day, str) and re.fullmatch(r"20[0-9]{6}", day):
@@ -234,7 +237,8 @@ def _published(info: dict) -> str | None:
             parsed = _dt.date(int(day[:4]), int(day[4:6]), int(day[6:]))
         except ValueError:
             return None
-        return f"{parsed.isoformat()}T00:00:00Z"
+        if parsed <= latest.date():
+            return f"{parsed.isoformat()}T00:00:00Z"
     return None
 
 

@@ -329,6 +329,12 @@ def cmd_add(flags, pos, at):
     ready = parse_time(flags["ready"]) if "ready" in flags else at
     if ready is None:
         return fail(f"ready must be an ISO 8601 time, got {flags['ready']!r}")
+    if expires is not None and (expires <= at or expires <= ready):
+        # Due means ready has passed and expiry has not: an expiry at or
+        # before now, or at or before the ready time, can never be due,
+        # so queueing it would only report success for a post that is
+        # already lost. Refuse it where the times are named.
+        return fail("expiry must be after now and after the ready time")
     path = flags.get("queue") or os.environ.get("POST_QUEUE_FILE") or default_queue_path()
     entries = load_queue(path)
     expired_changed = close_expired(entries, at)

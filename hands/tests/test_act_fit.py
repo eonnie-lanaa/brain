@@ -60,8 +60,22 @@ class FitOneTest(unittest.TestCase):
         # A hand's answer nested thousands deep is JSON like any other: the
         # cut walks it without recursing, so it shrinks instead of dying of
         # RecursionError and failing the draft turn it was meant to fit.
-        deep = json.loads('{"a":' + "[" * 2000 + "]" * 2000 + "}")
-        value, cut = fit_one(deep, 100)
+        # Built iteratively and walked directly: on Python 3.11 the JSON
+        # decoder and encoder recurse per level too, so a 2,000-deep value
+        # cannot be loaded or measured whole there -- the walk must not be
+        # the limit that bites first.
+        deep: list = []
+        for _ in range(2000):
+            deep = [deep]
+        lists = act_fit._lists({"a": deep})
+        self.assertEqual(len(lists), 2000)
+        self.assertEqual(lists[0][0], ("a",))
+        self.assertEqual(len(lists[-1][0]), 2000)
+        # And a deep value inside the codec's depth is still cut to fit.
+        shallow: list = []
+        for _ in range(200):
+            shallow = [shallow]
+        value, cut = fit_one({"a": shallow}, 100)
         self.assertTrue(cut)
         self.assertLessEqual(size(value), 100)
 

@@ -63,7 +63,9 @@ def squeeze(value):
     if isinstance(value, list):
         return [squeeze(v) for v in value]
     if isinstance(value, dict):
-        return {k: squeeze(v) for k, v in value.items()}
+        # Keys are text too: a field name written with combining marks
+        # is the same field, so it canonicalises like a string value.
+        return {squeeze(k): squeeze(v) for k, v in value.items()}
     return value
 
 

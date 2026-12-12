@@ -63,7 +63,7 @@ FILE = re.compile(r"cut\.mp4|frame-[0-9]\.jpg")
 #: a file by drawtext, never written into the filter). The C1 controls and
 #: the bidi/zero-width format characters are not printable either: a label
 #: carrying one reorders or hides the words burned into the corner.
-LABEL = re.compile(r"[^\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]{1,80}")
+LABEL = re.compile(r"[^\x00-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u206f\ufeff\U000e0001\U000e0020-\U000e007f]{1,80}")
 BED_VOLUME_PCT = (1, 60)
 #: A remake's sound: the source's audio, in the study's own folder.
 SOUND = re.compile(r"media/remake/[A-Za-z0-9][A-Za-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9_-]*\.(m4a|mp3|wav|aac|flac|ogg|opus)")

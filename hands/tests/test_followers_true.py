@@ -115,6 +115,21 @@ class FollowersTrueTest(unittest.TestCase):
         self.assertEqual(out["verdict"], "unchanged")
         self.assertEqual(len(self.lines()), 1)
 
+    def test_an_older_snapshot_replayed_is_unchanged_not_a_new_reading(self):
+        # read_at names the snapshot. If pulse falls back to a snapshot
+        # already in the series -- not the last line, an older one -- that
+        # is the same reading again: appending it would move the series
+        # back to a value it already passed.
+        self.record(333)
+        self.record(334)
+        self.reads = 0
+        self.reading(333)  # the first snapshot again, read_at and all
+        code, out = self.run_tool("record")
+        self.assertEqual(code, 0)
+        self.assertEqual(out["verdict"], "unchanged")
+        self.assertEqual(out["accepted"], 334)
+        self.assertEqual(len(self.lines()), 2)
+
     def test_a_reading_without_read_at_is_a_failed_read_not_a_new_snapshot(self):
         # Without read_at the same snapshot cannot be told from the next
         # one, so recording it twice would confirm its own pending jump.

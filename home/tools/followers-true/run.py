@@ -265,7 +265,11 @@ def record():
             last = rows[-1]["accepted"] if rows else None
             emit({"at": stamp(now()), "verdict": "read_failed", "error": str(exc), "accepted": last})
             return 3
-        if rows and read_at and rows[-1].get("read_at") == read_at:
+        if rows and read_at and any(row.get("read_at") == read_at for row in rows):
+            # The same snapshot again, not only as the last line: a pulse
+            # that falls back to an older snapshot (its read_at already in
+            # the series) is that reading again, and appending it would
+            # move the series back to a value it already passed.
             emit({"at": stamp(now()), "raw": raw, "accepted": rows[-1]["accepted"], "verdict": "unchanged",
                   "read_at": read_at})
             return 0

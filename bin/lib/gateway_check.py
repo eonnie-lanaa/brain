@@ -45,7 +45,6 @@ def _unique_object(pairs):
     return out
 
 
-
 #: The plugin that owns the memory slot when CortexDB is configured (core/plugins/teeny-cortexdb).
 MEMORY_PLUGIN = "teeny-cortexdb"
 #: Keys that would be a secret value in a plugin's config: the CortexDB key stays sealed in state/memory-engine.json.

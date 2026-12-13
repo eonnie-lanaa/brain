@@ -45,9 +45,6 @@ def _unique_object(pairs):
     return out
 
 
-def _loads(text):
-    return json.loads(text, object_pairs_hook=_unique_object)
-
 
 #: The plugin that owns the memory slot when CortexDB is configured (core/plugins/teeny-cortexdb).
 MEMORY_PLUGIN = "teeny-cortexdb"

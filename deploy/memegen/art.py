@@ -29,14 +29,16 @@ def url_for(folder: str, relative: str) -> str:
     """The address the service reads `relative` (under `folder`) at: each
     part quoted, so a name with a space, `#`, `?` or `%` still names that
     file when `local_path` reads the address back. A relative that is
-    empty, absolute, climbs out with `..`, or carries a backslash or NUL
-    names nothing under the folder, so it is refused here rather than
-    handed out as an address `local_path` must refuse."""
+    empty, absolute, climbs out with `..`, carries a backslash or NUL, or
+    does not end in a picture extension names nothing `local_path` would
+    read, so it is refused here rather than handed out as an address
+    `local_path` must refuse."""
     if folder not in FOLDERS:
         raise ValueError(f"not a mounted folder: {folder!r}")
     path = PurePosixPath(relative)
     if (not path.parts or path.is_absolute() or ".." in path.parts
-            or "\\" in relative or "\x00" in relative):
+            or "\\" in relative or "\x00" in relative
+            or not path.parts[-1].lower().endswith(EXTENSIONS)):
         raise ValueError(f"not a picture under {folder}: {relative!r}")
     # surrogateescape both ways: a filename byte that is not UTF-8
     # reaches here as a lone surrogate, and quoting it strictly would

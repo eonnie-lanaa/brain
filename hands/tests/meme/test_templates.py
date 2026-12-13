@@ -345,7 +345,8 @@ class ArtTest(Scratch):
         self.assertEqual(url, "http://teeny-art/assets/tiny/bad%FF.jpg")
         self.assertEqual(art.local_path(url, self.mount, 1000),
                          (self.mount / "assets" / "tiny" / odd).resolve())
-        for relative in ("../secret.jpg", "/etc/passwd.jpg", "", ".", "././", "tiny\\evil.jpg"):
+        for relative in ("../secret.jpg", "/etc/passwd.jpg", "", ".", "././", "tiny\\evil.jpg",
+                         "tiny/notes.txt", "tiny/pic"):
             with self.subTest(relative=relative), self.assertRaises(ValueError):
                 art.url_for("assets", relative)
 

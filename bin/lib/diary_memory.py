@@ -57,6 +57,22 @@ from teeny_hands import hand
 Json = dict[str, Any]
 
 FLAG = "MEMORY_PUBLISH"
+
+
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would silently drop the first value with no sign it was
+    there. A head naming `seq` or `hash` twice could state the chain it is checked against only in its last values."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)
+
+
 MEMORY_DIR = "memory"
 PAGE = f"{MEMORY_DIR}/MEMORY.md"
 CHAIN = f"{MEMORY_DIR}/chain.jsonl"
@@ -124,7 +140,7 @@ def read_snapshot(path: Path) -> tuple[Json, str] | None:
         return None
     head, page = text[4:].split("\n---\n", 1)
     try:
-        meta = json.loads(head)
+        meta = _loads(head)
     except (ValueError, RecursionError):
         return None
     return (meta, page) if isinstance(meta, dict) else None
@@ -147,7 +163,7 @@ def verify(root: Path) -> tuple[int, str, set[str]]:
     lines = chain.read_text(encoding="ascii").splitlines() if chain.is_file() else []
     for number, line in enumerate(lines, 1):
         try:
-            entry = json.loads(line)
+            entry = _loads(line)
         except (ValueError, RecursionError):
             raise hand.Refused("the memory chain does not verify", at=f"chain.jsonl:{number}") from None
         if (not isinstance(entry, dict) or canonical(entry) != line or entry.get("seq") != seq + 1
@@ -162,7 +178,7 @@ def verify(root: Path) -> tuple[int, str, set[str]]:
     head = root / HEAD
     if seq or head.is_file():
         try:
-            stated = json.loads(head.read_text(encoding="ascii"))
+            stated = _loads(head.read_text(encoding="ascii"))
         except (OSError, ValueError, RecursionError):
             stated = None
         if stated != {"seq": seq, "hash": prev}:
@@ -176,7 +192,7 @@ def _withheld_path() -> Path:
 
 def _withheld() -> dict[str, Json]:
     try:
-        value = json.loads(_withheld_path().read_text(encoding="utf-8"))
+        value = _loads(_withheld_path().read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return {}
     return value if isinstance(value, dict) else {}

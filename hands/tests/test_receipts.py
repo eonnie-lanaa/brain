@@ -1378,6 +1378,24 @@ class MemorySnapshotsTest(ReceiptsCase):
         withheld.write_text(deep, encoding="utf-8")
         self.assertEqual(receipts.diary_memory._withheld(), {})
 
+    def test_a_head_or_snapshot_that_names_a_key_twice_does_not_verify(self):
+        # A plain json load keeps the last duplicate: a head naming seq
+        # and hash twice (wrong, then right) stated exactly the chain
+        # it is checked against, and a snapshot head naming a count
+        # twice read as its last count.
+        broken = self.root / "dup-memory"
+        (broken / "memory").mkdir(parents=True)
+        (broken / "memory" / "chain.jsonl").write_text("", encoding="ascii")
+        (broken / "memory" / "head.json").write_text(
+            '{"seq": 9, "seq": 0, "hash": "x", "hash": "' + receipts.diary_memory.GENESIS + '"}', encoding="ascii")
+        with self.assertRaises(hand.Refused):
+            receipts.diary_memory.verify(broken)
+        snap = self.root / "state" / "dream" / "snapshots"
+        snap.mkdir(parents=True, exist_ok=True)
+        path = snap / "20260914T083000Z-midday.md"
+        path.write_text('---\n{"add": 1, "add": 0}\n---\n# page\n', encoding="utf-8")
+        self.assertIsNone(receipts.diary_memory.read_snapshot(path))
+
     def test_private_details_are_redacted_before_anything_else(self):
         bare = self.remote()
         page = ("# MEMORY.md\n\n## people\n\n"

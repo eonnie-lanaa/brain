@@ -19,6 +19,10 @@ class X402CliPlainDigitsTest(unittest.TestCase):
                 cli.parser().parse_args(["search", "q", "--n", "1_0"])
         args = cli.parser().parse_args(["search", "q", "--n", "10"])
         self.assertEqual(args.n, 10)
+        # Range is the handler's: 11 (and a value too wide to convert)
+        # still parse, so search/crawl refuse with rule "n" as before.
+        self.assertEqual(cli.parser().parse_args(["search", "q", "--n", "11"]).n, 11)
+        self.assertGreater(cli.parser().parse_args(["search", "q", "--n", "9" * 5000]).n, 10)
 
 if __name__ == "__main__":
     unittest.main()

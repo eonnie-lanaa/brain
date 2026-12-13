@@ -37,6 +37,20 @@ def _finite(value, what):
     return float(value)
 
 
+def _clip(value):
+    """A screenshot clip as finite x/y/width/height, or None for no clip.
+    The clip dict used to go into the page as sent, so a NaN/Infinity
+    field (which this JSON reader accepts) rode along unvalidated."""
+    if not value:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("clip is an object with x, y, width and height")
+    clip = {key: _finite(value.get(key), f"clip {key}") for key in ("x", "y", "width", "height")}
+    if clip["width"] <= 0 or clip["height"] <= 0:
+        raise ValueError("clip width and height are above zero")
+    return clip
+
+
 SNAPSHOT_TEXT = 6000
 MAX_ELEMENTS = 250
 DENY_TTL = 5.0
@@ -410,11 +424,11 @@ class Driver:
 
     def op_screenshot(self, a):
         p = self.page()
-        clip = a.get("clip")
-        png = p.screenshot(type="png", clip=clip, timeout=15000) if clip else p.screenshot(type="png", timeout=15000)
+        clip = _clip(a.get("clip"))
         scale = _finite(a.get("scale", 1), "scale")
         if not 0 < scale <= 16:
             raise ValueError("scale is above zero and at most 16")
+        png = p.screenshot(type="png", clip=clip, timeout=15000) if clip else p.screenshot(type="png", timeout=15000)
         if clip and abs(scale - 1) > 1e-3:
             png = rescale(png, scale)
         return {**self.where(), "png": base64.b64encode(png).decode("ascii")}

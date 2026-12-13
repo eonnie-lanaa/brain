@@ -134,12 +134,12 @@ def _bounded(digits: str | None) -> int | None:
     return int(digits) if digits is not None and len(digits) <= 18 else None
 
 
-def _key_part(digits: str | None) -> str:
+def _key_part(digits: str | None, missing: str = "opened") -> str:
     """One number's part of the dedupe key. An overlong number is keyed by
     a bounded hash of its digits, never by the shared None: two distinct
     overlong ids must not collide and suppress the second notification."""
     if digits is None:
-        return "opened"
+        return missing
     if len(digits) <= 18:
         return str(int(digits))
     return "overlong-" + hashlib.sha256(digits.encode()).hexdigest()[:16]
@@ -182,7 +182,7 @@ def _one(gh: GitHubApi, conn: sqlite3.Connection, note: Mapping[str, Any], count
     found = _NUMBER.search(subject_path)
     number = _bounded(found.group(1)) if found else None
     comment = _COMMENT.search(comment_path or "")
-    tail = f"#{_key_part(found.group(1) if found else None)}:{_key_part(comment.group(2) if comment else None)}"
+    tail = f"#{_key_part(found.group(1) if found else None, 'None')}:{_key_part(comment.group(2) if comment else None)}"
     key = repo + tail
     # Also the key it had before my account was renamed, so nothing is told
     # twice. Never a later row: that repository is a stranger's.

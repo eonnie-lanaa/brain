@@ -210,7 +210,7 @@ export function evaluateTransfer(policy: WalletPolicy, quote: TransferFacts, rec
   if (!matching) {
     throw refusal("asset_not_allowed", `${quote.assetSymbol} on ${quote.chain} is not in the wallet policy's asset allowlist`);
   }
-  if (!/^\s*\d+\s*$/.test(quote.amountRaw)) throw refusal("per_transaction", "the quote amount is not an integer");
+  if (!/^\s*\d{1,78}\s*$/.test(quote.amountRaw)) throw refusal("per_transaction", "the quote amount is not an integer");
   const amount = BigInt(quote.amountRaw.trim());
   const symbol = quote.assetSymbol;
   if (matching.perTxMaxRaw !== undefined && amount > matching.perTxMaxRaw) {
@@ -299,7 +299,7 @@ export interface MintTotal {
 }
 
 export function mintAmount(total: MintTotal): bigint {
-  return /^\s*\d+\s*$/.test(total.amountRaw) ? BigInt(total.amountRaw.trim()) : (1n << 128n) - 1n;
+  return /^\s*\d{1,78}\s*$/.test(total.amountRaw) ? BigInt(total.amountRaw.trim()) : (1n << 128n) - 1n;
 }
 
 export interface ProgramSummaryFacts {
@@ -314,7 +314,7 @@ export function checkDeclared(summary: { totals: MintTotal[] }, declared: MintTo
   for (const debit of declared) {
     if (seen.includes(debit.mint)) throw refusal("transaction_not_allowed", `mint ${debit.mint} is declared twice`);
     seen.push(debit.mint);
-    if (!/^\d+$/.test(debit.amountRaw.trim()) || BigInt(debit.amountRaw.trim()) > 0xffffffffffffffffn) {
+    if (!/^\d{1,20}$/.test(debit.amountRaw.trim()) || BigInt(debit.amountRaw.trim()) > 0xffffffffffffffffn) {
       throw refusal("transaction_not_allowed", `the declared amount of mint ${debit.mint} is not a whole number of atomic units`);
     }
   }

@@ -174,6 +174,24 @@ CROWDED_AT = 0.9
 Json = dict[str, Any]
 
 
+class _DuplicateKey(ValueError):
+    pass
+
+
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would silently drop the first value with no sign it was
+    there. An answer naming `ops` or `memory` twice would apply only
+    its last list or page, and a beat or note naming `ok` or `text`
+    twice would be carried on its last value."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise _DuplicateKey("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)
 
 
 # --- the page as items ----------------------------------------------------
@@ -614,7 +632,7 @@ def _json(text: str, salvage: bool = False) -> Json:
         except _DuplicateKey:
             # Ambiguous, not broken: no sliding to an inner object and no
             # salvage of its last list; the answer is asked about again.
-            raise NoJSON("the answer names a key twice") from None
+            raise Unusable("the answer names a key twice") from None
         except (json.JSONDecodeError, RecursionError) as exc:
             got = None
             if broke is None:
@@ -625,9 +643,58 @@ def _json(text: str, salvage: bool = False) -> Json:
         if isinstance(got, dict) and ("ops" in got or "memory" in got):
             return got
         at = raw.find("{", at + 1)
+    if _repeated_key(raw):
+        # A trailing comma can stop the decoder before its hook runs;
+        # the answer is still ambiguous, never salvaged or taken as a page.
+        raise Unusable("the answer names a key twice")
     if salvage and (mended := _salvage(raw)) is not None:
         return mended
     raise NoJSON("no JSON object in the answer" + (f" (it breaks: {broke})" if broke else ""))
+
+
+def _repeated_key(raw: str) -> bool:
+    """Whether the first object in RAW names a top-level key twice, even
+    when broken syntax (a trailing comma) stops the decoder before its
+    duplicate-key hook can run. Strings and nesting are tracked, so a
+    key inside an operation, or the word in a diary, does not count."""
+    at = raw.find("{")
+    if at < 0:
+        return False
+    keys: set[str] = set()
+    depth, prev = 0, ""
+    while at < len(raw):
+        char = raw[at]
+        if char == '"':
+            end = at + 1
+            while end < len(raw):
+                if raw[end] == "\\":
+                    end += 2
+                    continue
+                if raw[end] == '"':
+                    break
+                end += 1
+            if depth == 1 and prev in "{,":
+                rest = raw[end + 1:].lstrip()
+                if rest.startswith(":"):
+                    try:
+                        key = json.loads(raw[at:end + 1])
+                    except ValueError:
+                        key = raw[at:end + 1]
+                    if key in keys:
+                        return True
+                    keys.add(key)
+            prev, at = '"', end + 1
+            continue
+        if char in "{[":
+            depth += 1
+        elif char in "}]":
+            depth -= 1
+            if depth == 0:
+                return False
+        if not char.isspace():
+            prev = char
+        at += 1
+    return False
 
 
 def _salvage(raw: str) -> Json | None:
@@ -635,6 +702,8 @@ def _salvage(raw: str) -> Json | None:
     out of place), read as far as it goes: its whole operations, in order,
     up to the first thing in the list that is not one, and the first
     `"diary"` string after them that reads. None when it holds neither."""
+    if _repeated_key(raw):
+        return None
     start = _OPS_OPEN.search(raw)
     if not start:
         return None
@@ -1299,20 +1368,3 @@ if __name__ == "__main__":
         result = {"ok": False, "error": str(exc)}
     print(json.dumps(result, ensure_ascii=False))
     sys.exit(0 if result.get("ok") else 1)
-
-class _DuplicateKey(ValueError):
-    pass
-
-
-def _unique_object(pairs):
-    """A JSON object that names a key twice has no one meaning: keeping
-    the last would silently drop the first value with no sign it was
-    there. An answer naming `ops` or `memory` twice would apply only its last list or page, and a beat or note naming `ok` or `text` twice would be carried on its last value."""
-    out = dict(pairs)
-    if len(out) != len(pairs):
-        raise _DuplicateKey("a key appears twice")
-    return out
-
-
-def _loads(text):
-    return json.loads(text, object_pairs_hook=_unique_object)

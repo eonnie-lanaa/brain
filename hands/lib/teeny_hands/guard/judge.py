@@ -40,8 +40,6 @@ from .style import prefix_units
 
 T = TypeVar("T")
 
-
-
 # Longer than this and it is not a message; the judge reads the front of an
 # inbound text. The account's own words are read whole up to X's long-post
 # limit (style.X_LONG_POST_LIMIT): a long post past 6,000 characters would
@@ -375,6 +373,7 @@ def ask(params: dict[str, Any], read_reply: Callable[[Any], T | None], *, budget
             return verdict, None
         error = None
     return None, error
+
 
 class _DuplicateKey(ValueError):
     pass

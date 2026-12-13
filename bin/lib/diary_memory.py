@@ -190,16 +190,26 @@ def _withheld_path() -> Path:
     return hand.state_dir() / "dream" / "withheld.json"
 
 
-def _withheld() -> dict[str, Json]:
+def _withheld() -> dict[str, Json] | None:
+    """The withheld ledger, {} when there is none yet, or None when the
+    file is there but cannot be read as one: a record naming `why`
+    twice, a torn write, a shape that is not an object. None is not
+    "nothing withheld" — the holds in an unreadable ledger still hold
+    until a person resolves the file, so no snapshot is retried and
+    the file is never overwritten from an empty reading."""
     try:
         value = _loads(_withheld_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError):
+    except FileNotFoundError:
         return {}
-    return value if isinstance(value, dict) else {}
+    except (OSError, ValueError, RecursionError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _withhold(name: str, why: Json) -> None:
     record = _withheld()
+    if record is None:
+        return  # unreadable ledger: leave it exactly as it is
     record[name] = {**why, "at": hand.now()}
     path = _withheld_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -249,6 +259,11 @@ def add(root: Path, live: bool, check_secrets: Callable[[str], None], repo: str 
         # The receipts still go out; the memory waits for a person.
         return {"refused": broken.reason, **broken.detail}
     withheld = _withheld() if live else {}
+    if withheld is None:
+        # The receipts still go out; the memory waits for a person.
+        # Publishing past an unreadable ledger would retry snapshots
+        # it may already hold, and the next hold would overwrite it.
+        return {"refused": "the withheld ledger cannot be read", "at": "withheld.json"}
     out: Json = {"published": [], "withheld": []}
     if not live:
         out["would_screen"] = True

@@ -35,7 +35,7 @@ def url_for(folder: str, relative: str) -> str:
     if folder not in FOLDERS:
         raise ValueError(f"not a mounted folder: {folder!r}")
     path = PurePosixPath(relative)
-    if (not relative or path.is_absolute() or ".." in path.parts
+    if (not path.parts or path.is_absolute() or ".." in path.parts
             or "\\" in relative or "\x00" in relative):
         raise ValueError(f"not a picture under {folder}: {relative!r}")
     return ART_PREFIX + folder + "/" + "/".join(quote(p, safe="") for p in path.parts)

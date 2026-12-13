@@ -40,22 +40,6 @@ from .style import prefix_units
 
 T = TypeVar("T")
 
-class _DuplicateKey(ValueError):
-    pass
-
-
-def _unique_object(pairs):
-    """A JSON object that names a key twice has no one meaning: keeping
-    the last would silently drop the first value with no sign it was
-    there. A verdict naming `verdict` twice (prohibited, then clean) would pass the text on its last word, switching the filter off for that answer."""
-    out = dict(pairs)
-    if len(out) != len(pairs):
-        raise _DuplicateKey("a key appears twice")
-    return out
-
-
-def _loads(text):
-    return json.loads(text, object_pairs_hook=_unique_object)
 
 
 # Longer than this and it is not a message; the judge reads the front of an
@@ -391,3 +375,20 @@ def ask(params: dict[str, Any], read_reply: Callable[[Any], T | None], *, budget
             return verdict, None
         error = None
     return None, error
+
+class _DuplicateKey(ValueError):
+    pass
+
+
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would silently drop the first value with no sign it was
+    there. A verdict naming `verdict` twice (prohibited, then clean) would pass the text on its last word, switching the filter off for that answer."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise _DuplicateKey("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)

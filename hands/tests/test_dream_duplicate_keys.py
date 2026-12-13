@@ -27,5 +27,22 @@ class DuplicateKeyTest(unittest.TestCase):
                 else:
                     os.environ["TEENY_OH"] = old
 
+    def test_the_default_bin_oh_refuses_an_answer_that_names_items_twice(self):
+        # The default path runs bin/oh, whose jq filter kept only the
+        # last duplicate before dream.py could refuse it.
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            curl = Path(tmp, "curl")
+            curl.write_text("#!/bin/sh\n"
+                            "echo '{\"result\": {\"items\": [], \"items\": [{\"id\": \"b\"}]}}'\n")
+            curl.chmod(0o755)
+            env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}",
+                   "OPENHUMAN_CORE_TOKEN": "test", "OPENHUMAN_CORE_URL": "http://127.0.0.1:9",
+                   "TEENY_ROOT": str(REPO), "TEENY_STATE": tmp, "TEENY_SECRETS": tmp}
+            done = subprocess.run([str(REPO / "bin" / "oh"), "memory_items_list"],
+                                  env=env, capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertEqual(done.stdout, "")
+
 if __name__ == "__main__":
     unittest.main()

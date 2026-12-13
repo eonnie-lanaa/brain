@@ -111,7 +111,7 @@ def _rate_limited(error: RestError) -> hand.Refused:
     # refusing. A finite wait is capped at a day; a non-finite one is
     # no wait at all, as when the service names none.
     if error.retry_after is not None and math.isfinite(error.retry_after):
-        detail["wait_seconds"] = min(int(error.retry_after) + 1, 86_400)
+        detail["wait_seconds"] = max(0, min(int(error.retry_after) + 1, 86_400))
     return hand.Refused("AgentMail says slow down (429); nothing was retried", **detail)
 
 

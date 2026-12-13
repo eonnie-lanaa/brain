@@ -173,22 +173,6 @@ CROWDED_AT = 0.9
 
 Json = dict[str, Any]
 
-class _DuplicateKey(ValueError):
-    pass
-
-
-def _unique_object(pairs):
-    """A JSON object that names a key twice has no one meaning: keeping
-    the last would silently drop the first value with no sign it was
-    there. An answer naming `ops` or `memory` twice would apply only its last list or page, and a beat or note naming `ok` or `text` twice would be carried on its last value."""
-    out = dict(pairs)
-    if len(out) != len(pairs):
-        raise _DuplicateKey("a key appears twice")
-    return out
-
-
-def _loads(text):
-    return json.loads(text, object_pairs_hook=_unique_object)
 
 
 
@@ -1315,3 +1299,20 @@ if __name__ == "__main__":
         result = {"ok": False, "error": str(exc)}
     print(json.dumps(result, ensure_ascii=False))
     sys.exit(0 if result.get("ok") else 1)
+
+class _DuplicateKey(ValueError):
+    pass
+
+
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would silently drop the first value with no sign it was
+    there. An answer naming `ops` or `memory` twice would apply only its last list or page, and a beat or note naming `ok` or `text` twice would be carried on its last value."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise _DuplicateKey("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)

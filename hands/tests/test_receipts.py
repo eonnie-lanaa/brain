@@ -395,6 +395,19 @@ class ReceiptsTest(ReceiptsCase):
         with self.assertRaises(hand.Refused):
             receipts.verify_chain(out)
 
+    def test_a_head_that_names_a_key_twice_does_not_verify_the_chain(self):
+        # A plain json load keeps the last duplicate: a head naming seq
+        # and hash twice (wrong, then right) stated exactly the chain
+        # it is checked against.
+        self.seed()
+        out = self.scratch / "out"
+        self.run_receipts("--preview", str(out))
+        head = json.loads((out / "head.json").read_text())
+        (out / "head.json").write_text(
+            '{"seq": 0, "seq": %d, "hash": "x", "hash": "%s"}' % (head["seq"], head["hash"]), encoding="ascii")
+        with self.assertRaises(hand.Refused):
+            receipts.verify_chain(out)
+
     # --- dry run ----------------------------------------------------------------------------------------
 
     def test_dry_run_only_previews_and_remembers_nothing(self):

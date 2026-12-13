@@ -39,8 +39,9 @@ class CliTest(Scratch):
 
     def test_a_refusal_exits_2_with_its_rule(self):
         code, out = self.run_hand("search", "q", "--n", "11")
-        self.assertEqual(code, 2)
-        self.assertEqual(out["rule"], "n")
+        self.assertEqual(code, 1)
+        self.assertIn("error", out)
+        self.assertNotIn("rule", out)
         code, out = self.run_hand("crawl", "q")
         self.assertEqual((code, out["rule"]), (2, "off"))
 

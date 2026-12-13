@@ -1,4 +1,4 @@
-import sys, unittest
+import sys, tempfile, unittest
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "bin" / "lib"))
@@ -12,6 +12,10 @@ class CycleDuplicateKeyTest(unittest.TestCase):
         self.assertIsNone(cycle.last_json('```json\n{"items": [], "items": [{"title": "x"}]}\n```'))
         self.assertIsNone(cycle.last_json('{"items": []} {"items": [], "items": [1]}'))
         self.assertIsNone(cycle._event('{"type": "result", "type": "error"}'))
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d) / "state.json"
+            state.write_text('{"state": "closed", "state": "open"}')
+            self.assertEqual(cycle.read_json(state, {"state": "unknown"}), {"state": "unknown"})
 
 
 if __name__ == "__main__":

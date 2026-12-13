@@ -175,7 +175,7 @@ def write_json(path: Path, data: Any) -> None:
 
 def read_json(path: Path, default: Any = None) -> Any:
     try:
-        return json.loads(path.read_text())
+        return _loads(path.read_text())
     except (OSError, ValueError):
         return default
 
@@ -443,7 +443,12 @@ def last_json(text: str) -> Any:
             return None  # ambiguous: do not slide to an earlier fragment
         except ValueError:
             pass
-    for start in [i for i, c in enumerate(text) if c == "{"]:
+    found = None
+    start = 0
+    while start < len(text):
+        if text[start] != "{":
+            start += 1
+            continue
         depth = 0
         for j in range(start, len(text)):
             depth += {"{": 1, "}": -1}.get(text[j], 0)
@@ -451,13 +456,17 @@ def last_json(text: str) -> Any:
                 try:
                     obj = _loads(text[start:j + 1])
                 except _DuplicateKey:
-                    return None
+                    return None  # ambiguous: no earlier fragment stands in
                 except ValueError:
+                    start += 1
                     break
                 if isinstance(obj, dict) and "items" in obj:
-                    return obj
+                    found = obj
+                start = j + 1
                 break
-    return None
+        else:
+            break
+    return found
 
 
 # --- stages -------------------------------------------------------------------
@@ -753,10 +762,12 @@ def implement_one(issue: Json, day: Path, ctx: Json) -> Json:
                                               for c in full.get("comments") or []])[:8000])
     answer = ctx["claude"](prompt, model=IMPL_MODEL, cwd=wt, tools=IMPL_TOOLS, max_turns=150, timeout=3600,
                            cost_log=day / "cost.jsonl", stage=f"implement:{n}", budget_usd=25)
-    prs = _loads(ctx["gh"](["pr", "list", "--repo", REPO, "--head", branch, "--state", "open",
-                                "--json", "number,url"]) or "[]")
-    git("worktree", "remove", "--force", str(wt))
-    git("branch", "-D", branch)
+    try:
+        prs = _loads(ctx["gh"](["pr", "list", "--repo", REPO, "--head", branch, "--state", "open",
+                                    "--json", "number,url"]) or "[]")
+    finally:
+        git("worktree", "remove", "--force", str(wt))
+        git("branch", "-D", branch)
     if prs:
         return {"issue": n, "outcome": "pr_opened", "pr": prs[0]["number"], "url": prs[0]["url"],
                 "cost_usd": answer.get("cost_usd")}

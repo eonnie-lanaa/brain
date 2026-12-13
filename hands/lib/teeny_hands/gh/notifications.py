@@ -122,8 +122,15 @@ def _api_path(url: Any, gh: GitHubApi) -> str | None:
     return path if path.startswith("/repos/") else None
 
 
-_NUMBER = re.compile(r"/(?:issues|pulls)/(\d+)$")
-_COMMENT = re.compile(r"/(issues|pulls)/comments/(\d+)$")
+_NUMBER = re.compile(r"/(?:issues|pulls)/([0-9]+)$")
+_COMMENT = re.compile(r"/(issues|pulls)/comments/([0-9]+)$")
+
+
+def _bounded(digits: str | None) -> int | None:
+    """An issue, pull or comment number as written, or None past 18
+    digits: int() of a longer string raises past Python's conversion
+    limit, and no real number is that wide."""
+    return int(digits) if digits is not None and len(digits) <= 18 else None
 
 
 def _kind(note: Mapping[str, Any], subject_path: str, comment_path: str | None) -> str:
@@ -161,9 +168,9 @@ def _one(gh: GitHubApi, conn: sqlite3.Connection, note: Mapping[str, Any], count
     subject_path = _api_path(subject.get("url"), gh) or ""
     comment_path = _api_path(subject.get("latest_comment_url"), gh) or subject_path
     found = _NUMBER.search(subject_path)
-    number = int(found.group(1)) if found else None
+    number = _bounded(found.group(1)) if found else None
     comment = _COMMENT.search(comment_path or "")
-    tail = f"#{number}:{comment.group(2) if comment else 'opened'}"
+    tail = f"#{number}:{_bounded(comment.group(2)) if comment else 'opened'}"
     key = repo + tail
     # Also the key it had before my account was renamed, so nothing is told
     # twice. Never a later row: that repository is a stranger's.

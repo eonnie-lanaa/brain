@@ -337,6 +337,14 @@ class ArtTest(Scratch):
         self.assertEqual(url, "http://teeny-art/assets/tiny/my%20pic%20%231.jpg")
         self.assertEqual(art.local_path(url, self.mount, 1000),
                          (self.mount / "assets" / "tiny" / "my pic #1.jpg").resolve())
+        # A filename byte that is not UTF-8 arrives as a lone surrogate;
+        # quoting it strictly crashed on a picture that exists.
+        odd = os.fsdecode(b"bad\xff.jpg")
+        (self.mount / "assets" / "tiny" / odd).write_bytes(b"\xff\xd8\xff" + b"\0" * 100)
+        url = art.url_for("assets", f"tiny/{odd}")
+        self.assertEqual(url, "http://teeny-art/assets/tiny/bad%FF.jpg")
+        self.assertEqual(art.local_path(url, self.mount, 1000),
+                         (self.mount / "assets" / "tiny" / odd).resolve())
         for relative in ("../secret.jpg", "/etc/passwd.jpg", "", ".", "././", "tiny\\evil.jpg"):
             with self.subTest(relative=relative), self.assertRaises(ValueError):
                 art.url_for("assets", relative)

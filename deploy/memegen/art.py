@@ -38,7 +38,12 @@ def url_for(folder: str, relative: str) -> str:
     if (not path.parts or path.is_absolute() or ".." in path.parts
             or "\\" in relative or "\x00" in relative):
         raise ValueError(f"not a picture under {folder}: {relative!r}")
-    return ART_PREFIX + folder + "/" + "/".join(quote(p, safe="") for p in path.parts)
+    # surrogateescape both ways: a filename byte that is not UTF-8
+    # reaches here as a lone surrogate, and quoting it strictly would
+    # crash on a picture that exists; local_path reads it back the
+    # same way, so the address still names that file.
+    return ART_PREFIX + folder + "/" + "/".join(
+        quote(p, safe="", encoding="utf-8", errors="surrogateescape") for p in path.parts)
 
 
 def local_path(url: str, root: Path, limit: int) -> Path | None:
@@ -50,7 +55,8 @@ def local_path(url: str, root: Path, limit: int) -> Path | None:
     parts = urlsplit(url)
     if parts.query or parts.fragment:
         return None
-    segments = [unquote(s) for s in parts.path.split("/") if s]
+    segments = [unquote(s, encoding="utf-8", errors="surrogateescape")
+                for s in parts.path.split("/") if s]
     if len(segments) < 2 or segments[0] not in FOLDERS:
         return None
     if any(s in (".", "..") or "\x00" in s or "\\" in s for s in segments):

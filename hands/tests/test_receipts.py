@@ -764,6 +764,24 @@ class PublishedAccountsTest(ReceiptsCase):
         finally:
             conn.close()
 
+    def test_a_page_that_names_a_total_twice_is_withheld_not_published_at_its_last(self):
+        # A plain json load keeps the last duplicate: a stored page whose
+        # costs name total twice (a larger, then the right one) published
+        # at its last total. It is withheld whole instead.
+        self.secrets("ACCOUNTS_PUBLISH=1\n")
+        page = json.dumps(self.page())
+        page = page.replace('"total": "11.08"', '"total": "99.99", "total": "11.08"', 1)
+        from teeny_hands.wallet import accounts
+        conn = hand.db()
+        conn.executescript(accounts.SCHEMA)
+        conn.execute("INSERT OR REPLACE INTO wallet_accounts (week, created_at, page) VALUES (?, ?, ?)",
+                     ("2026-W37", AT, page))
+        conn.commit()
+        try:
+            self.assertEqual(receipts.public_accounts(conn), {})
+        finally:
+            conn.close()
+
     def test_live_a_page_is_pushed_once_and_never_rewritten(self):
         bare = self.remote()
         self.live(bare, "ACCOUNTS_PUBLISH=1\n")

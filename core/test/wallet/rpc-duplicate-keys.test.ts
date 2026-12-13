@@ -13,6 +13,6 @@ describe("a node answer that names a key twice is unreadable", () => {
     ]) {
       await expect(jsonRpc(deps(bad), "https://node.example/x", "getBalance", []), bad).rejects.toThrow(/not JSON/);
     }
-    await expect(jsonRpc(deps('{"result":"{\"value\":5,\"value\":6}"}'), "https://node.example/x", "m", [])).resolves.toEqual({ value: undefined } as never).catch(() => undefined);
+    await expect(jsonRpc(deps('{"result":"{\"value\":5,\"value\":6}"}'), "https://node.example/x", "m", [])).resolves.toEqual('{"value":5,"value":6}');
   });
 });

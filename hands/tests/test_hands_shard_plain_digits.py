@@ -1,7 +1,7 @@
 import argparse, importlib.util, sys, unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("hands_shard_plain_digits", REPO / "bin" / "test" / "hands_shard.py")
 hands_shard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hands_shard)

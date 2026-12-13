@@ -8,6 +8,7 @@ class TelegramRetryAfterFiniteTest(unittest.TestCase):
         from teeny_hands.rest import RestError
         self.assertEqual(actions._wait_detail(RestError("slow", 429, 5)), {"wait_seconds": 6})
         self.assertEqual(actions._wait_detail(RestError("slow", 429, 10**9)), {"wait_seconds": 86_400})
+        self.assertEqual(actions._wait_detail(RestError("slow", 429, -10)), {"wait_seconds": 0})
         self.assertEqual(actions._wait_detail(RestError("slow", 429, float("inf"))), {})
         self.assertEqual(actions._wait_detail(RestError("slow", 429, float("nan"))), {})
 

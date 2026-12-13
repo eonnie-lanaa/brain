@@ -81,7 +81,7 @@ def _wait_detail(error: RestError) -> dict[str, Any]:
     # A wait Telegram names can be infinite in its JSON; int() of it
     # raised instead of refusing. Finite only, capped at a day.
     if error.retry_after is not None and math.isfinite(error.retry_after):
-        return {"wait_seconds": min(int(error.retry_after) + 1, 86_400)}
+        return {"wait_seconds": max(0, min(int(error.retry_after) + 1, 86_400))}
     return {}
 
 

@@ -1395,6 +1395,16 @@ class MemorySnapshotsTest(ReceiptsCase):
         path = snap / "20260914T083000Z-midday.md"
         path.write_text('---\n{"add": 1, "add": 0}\n---\n# page\n', encoding="utf-8")
         self.assertIsNone(receipts.diary_memory.read_snapshot(path))
+        # The other two changed call sites: a chain line and the withheld
+        # file naming a key twice refuse / read as nothing withheld.
+        (broken / "memory" / "chain.jsonl").write_text(
+            '{"seq": 9, "seq": 1}\n', encoding="ascii")
+        with self.assertRaises(hand.Refused):
+            receipts.diary_memory.verify(broken)
+        withheld = self.root / "state" / "dream" / "withheld.json"
+        withheld.parent.mkdir(parents=True, exist_ok=True)
+        withheld.write_text('{"snap": {"why": "held", "why": "secret"}}', encoding="utf-8")
+        self.assertEqual(receipts.diary_memory._withheld(), {})
 
     def test_private_details_are_redacted_before_anything_else(self):
         bare = self.remote()

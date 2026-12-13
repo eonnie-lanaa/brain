@@ -29,5 +29,9 @@ class GuardHoldsDuplicateKeyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             holds._hold(row)
 
+    def test_an_unreadable_hold_is_skipped_not_fatal(self):
+        good = dict(row, id=2, context='{"surface": "x", "post_id": "9"}')
+        self.assertEqual([h["id"] for h in holds._holds([row, good])], [2])
+
 if __name__ == "__main__":
     unittest.main()

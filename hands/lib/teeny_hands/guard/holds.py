@@ -357,6 +357,22 @@ def get(hold_id: int) -> dict[str, Any] | None:
         return _select(conn, hold_id)
 
 
+def _holds(rows) -> list[dict[str, Any]]:
+    """The readable holds among `rows`: a row whose context or links name
+    a key twice (or do not parse) is skipped and logged, never read on its
+    last value, and never stops the valid holds around it."""
+    out = []
+    for row in rows:
+        try:
+            hold = _hold(row)
+        except ValueError as error:
+            log.warning("hold %s is unreadable and skipped: %s", row["id"], error)
+            continue
+        if hold is not None:
+            out.append(hold)
+    return out
+
+
 def list_holds(status: str | None = None, limit: int | None = None) -> list[dict[str, Any]]:
     """Newest first; `limit` defaults to LIST_DEFAULT and is held to 1..LIST_MAX."""
     limit = max(1, min(LIST_MAX, LIST_DEFAULT if limit is None else limit))
@@ -368,7 +384,7 @@ def list_holds(status: str | None = None, limit: int | None = None) -> list[dict
             rows = conn.execute(
                 "SELECT * FROM guard_holds WHERE status = ? ORDER BY at DESC, id DESC LIMIT ?", (status, limit)
             )
-        return [_hold(row) for row in rows]  # type: ignore[misc]
+        return _holds(rows)
 
 
 def decide(hold_id: int, decision: str, note: str | None = None, effect: str | None = None) -> dict[str, Any] | None:
@@ -443,7 +459,7 @@ def infra_holds(before: str, limit: int, inbound_keys: dict[str, str]) -> list[d
             " ORDER BY rescreened_at IS NOT NULL, rescreened_at, at, id LIMIT ?",
             (*_infra_params(), before, *params, max(1, limit)),
         )
-        return [_hold(row) for row in rows]  # type: ignore[misc]
+        return _holds(rows)
 
 
 def _rescreen_update(hold_id: int, sets: str, params: tuple[Any, ...], status: str = "pending") -> dict[str, Any] | None:

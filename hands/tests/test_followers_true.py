@@ -426,6 +426,7 @@ class FollowersTrueTest(unittest.TestCase):
                      ' "verdict": "accepted"}\n')
         out = self.record(101)
         self.assertEqual(out["accepted"], 101)
+        self.assertEqual(out["median5"], 100)
 
     def test_stats_refuses_non_ascii_digits_and_underscores(self):
         self.record(333)

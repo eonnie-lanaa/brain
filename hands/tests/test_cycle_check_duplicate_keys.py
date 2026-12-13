@@ -1,4 +1,4 @@
-import sys, unittest
+import sys, tempfile, unittest
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "bin" / "lib"))
@@ -14,6 +14,10 @@ class CycleCheckDuplicateKeyTest(unittest.TestCase):
         self.assertIsNone(pub.issue_state("tiny-terminal/brain", 1))
         with self.assertRaises(ValueError):
             cycle_check.fetch_merges(lambda args: '[{"number": 1, "number": 2}]', 0, 1)
+        with tempfile.TemporaryDirectory() as d:
+            state = _P(d) / "state.json"
+            state.write_text('{"state": "closed", "state": "open"}')
+            self.assertEqual(cycle_check.read_json(state, {"state": "unknown"}), {"state": "unknown"})
 
 
 if __name__ == "__main__":

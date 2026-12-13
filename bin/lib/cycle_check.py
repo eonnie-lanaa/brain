@@ -175,7 +175,7 @@ def write_json(path: Path, value: Any) -> None:
 
 def read_json(path: Path, default: Any = None) -> Any:
     try:
-        return json.loads(path.read_text())
+        return _loads(path.read_text())
     except (OSError, ValueError):
         return default
 

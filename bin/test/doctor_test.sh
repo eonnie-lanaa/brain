@@ -645,6 +645,9 @@ check "skits are off while no format names them" grep -q '^ok   skits: off' "$sc
 fresh; mkdir -p "$root/secrets"; printf 'STUDIO_FORMATS=post,skit\n' >"$root/secrets/teeny.env"
 check "a boot with the skit format but no skit budget passes" doctor
 check "and warns that hands/video refuses every skit" grep -q '^warn skits: .*MEDIA_SKIT_MAX_PER_DAY is 0' "$scratch/doctor.log"
+printf 'STUDIO_FORMATS=post,skit\nMEDIA_SKIT_MAX_PER_DAY=inf\nMEDIA_MAX_USD_PER_DAY=inf\n' >"$root/secrets/teeny.env"
+check "a non-finite skit cap or budget reads as its default, not as no cap" doctor
+check "and warns that hands/video refuses every skit" grep -q '^warn skits: .*MEDIA_SKIT_MAX_PER_DAY is 0' "$scratch/doctor.log"
 printf 'STUDIO_FORMATS=post,skit\nMEDIA_SKIT_MAX_PER_DAY=2\nMEDIA_SKIT_MAX_USD_PER_SHOT=1.50\n' >"$root/secrets/teeny.env"
 doctor || true
 check "a shot cap over the daily budget warns" grep -q '^warn skits: MEDIA_SKIT_MAX_USD_PER_SHOT' "$scratch/doctor.log"

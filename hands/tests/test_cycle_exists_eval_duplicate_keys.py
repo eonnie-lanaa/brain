@@ -1,6 +1,6 @@
 import importlib.machinery, sys, tempfile, unittest
 from pathlib import Path
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cycle_exists_eval", str(REPO / "bin" / "cycle-exists-eval"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 ev = importlib.util.module_from_spec(spec)

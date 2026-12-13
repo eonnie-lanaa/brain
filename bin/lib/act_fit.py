@@ -167,7 +167,7 @@ def main(argv: list[str]) -> int:
     share = int(argv[1])
     total = int(argv[2]) if len(argv) == 3 else None
     try:
-        inputs = json.load(sys.stdin, object_pairs_hook=_unique_object)
+        inputs = _loads(sys.stdin.read())
     except ValueError:
         print("act_fit.py: the inputs are not one JSON object", file=sys.stderr)
         return 2

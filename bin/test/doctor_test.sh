@@ -673,6 +673,12 @@ check "remakes are off while no format names them" grep -q '^ok   remakes: off' 
 fresh; mkdir -p "$root/secrets"; printf 'STUDIO_FORMATS=post,remake\n' >"$root/secrets/teeny.env"
 check "a boot with the remake format but no remake budget passes" doctor
 check "and warns that hands/video refuses every remake" grep -q '^warn remakes: .*MEDIA_REMAKE_MAX_PER_DAY is 0' "$scratch/doctor.log"
+printf 'STUDIO_FORMATS=post,remake\nMEDIA_REMAKE_MAX_PER_DAY=nan\nMEDIA_MAX_USD_PER_DAY=inf\n' >"$root/secrets/teeny.env"
+check "a non-finite remake cap or budget reads as its default, not as no cap" doctor
+check "and warns that hands/video refuses every remake" grep -q '^warn remakes: .*MEDIA_REMAKE_MAX_PER_DAY is 0' "$scratch/doctor.log"
+printf 'STUDIO_FORMATS=post,remake\nMEDIA_REMAKE_MAX_PER_DAY=-2\n' >"$root/secrets/teeny.env"
+check "a negative remake cap reads as its default too" doctor
+check "and warns that hands/video refuses every remake" grep -q '^warn remakes: .*MEDIA_REMAKE_MAX_PER_DAY is 0' "$scratch/doctor.log"
 printf 'STUDIO_FORMATS=post,remake\nMEDIA_REMAKE_MAX_PER_DAY=1\n' >"$root/secrets/teeny.env"
 doctor || true
 check "no chart provider warns" grep -q '^warn remakes: .*REMAKE_TIKTOK_ACCOUNTS.*YOUTUBE_API_KEY' "$scratch/doctor.log"

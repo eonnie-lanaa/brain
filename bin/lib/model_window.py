@@ -42,20 +42,6 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 Json = dict[str, Any]
-
-
-def _unique_object(pairs):
-    """A JSON object that names a key twice has no one meaning: keeping
-    the last would silently drop the first value with no sign it was
-    there. A core answer naming a key twice would be trusted on its last value when the registry is read and written back, and an endpoint listing naming `context_length` twice would register only its last window for a model."""
-    out = dict(pairs)
-    if len(out) != len(pairs):
-        raise ValueError("a key appears twice")
-    return out
-
-
-def _loads(text):
-    return json.loads(text, object_pairs_hook=_unique_object)
 #: (method, params) -> the method's result, raising on an error.
 Call = Callable[[str, Json], Any]
 
@@ -152,6 +138,20 @@ def ensure(models: Iterable[str], call: Call, listing: Callable[[], Any]) -> Jso
 
 
 # --- the real core and endpoint -------------------------------------------------------
+
+
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would silently drop the first value with no sign it was
+    there. A core answer naming a key twice would be trusted on its last value when the registry is read and written back, and an endpoint listing naming `context_length` twice would register only its last window for a model."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)
 
 
 def _env_file(path: Path) -> dict[str, str]:

@@ -173,6 +173,24 @@ CROWDED_AT = 0.9
 
 Json = dict[str, Any]
 
+class _DuplicateKey(ValueError):
+    pass
+
+
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would silently drop the first value with no sign it was
+    there. An answer naming `ops` or `memory` twice would apply only its last list or page, and a beat or note naming `ok` or `text` twice would be carried on its last value."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise _DuplicateKey("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)
+
+
 
 # --- the page as items ----------------------------------------------------
 
@@ -299,7 +317,9 @@ def _next_id(page: Page) -> int:
     if path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
             try:
-                top = max(top, _number(json.loads(line).get("id")))
+                top = max(top, _number(_loads(line).get("id")))
+            except _DuplicateKey:
+                raise  # skipping it could give a retired id out again
             except (ValueError, AttributeError, RecursionError):
                 continue
     return top + 1
@@ -593,7 +613,7 @@ def check(before: str, after: str, retired: int) -> None:
 
 
 #: Not strict: a raw line break or tab inside a string is read as written.
-_DECODER = json.JSONDecoder(strict=False)
+_DECODER = json.JSONDecoder(strict=False, object_pairs_hook=_unique_object)
 _OPS_OPEN = re.compile(r'[{,]\s*"ops"\s*:\s*\[')
 _DIARY_KEY = re.compile(r'"diary"\s*:\s*(?=")')
 
@@ -607,6 +627,10 @@ def _json(text: str, salvage: bool = False) -> Json:
     while at >= 0:
         try:
             got, _ = _DECODER.raw_decode(raw, at)
+        except _DuplicateKey:
+            # Ambiguous, not broken: no sliding to an inner object and no
+            # salvage of its last list; the answer is asked about again.
+            raise NoJSON("the answer names a key twice") from None
         except (json.JSONDecodeError, RecursionError) as exc:
             got = None
             if broke is None:
@@ -829,7 +853,7 @@ def _beats(since: float) -> list[Json]:
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
-            beat = json.loads(line)
+            beat = _loads(line)
             at = dt.datetime.strptime(beat["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
         except (ValueError, KeyError, TypeError, RecursionError):
             continue
@@ -1197,7 +1221,7 @@ def diary_notes(since: float, until: float) -> str | None:
     found = []
     for line in lines:
         try:
-            row = json.loads(line)
+            row = _loads(line)
         except (ValueError, RecursionError):
             continue
         at = row.get("at") if isinstance(row, dict) else None

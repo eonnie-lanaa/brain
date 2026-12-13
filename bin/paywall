@@ -15,6 +15,7 @@ import argparse, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "hands", "lib"))
 from teeny_hands.wallet import paywall
 
+
 def _bounded(low: int, high: int, what: str):
     def parse(value: str) -> int:
         # Plain digits only: int() also reads "1_0", "+5", " 5" and other
@@ -31,6 +32,8 @@ def _bounded(low: int, high: int, what: str):
             raise argparse.ArgumentTypeError(f"{what} is {low}..{high}")
         return number
     return parse
+
+
 parser = argparse.ArgumentParser(prog="bin/paywall")
 parser.add_argument("--host", default="0.0.0.0")
 parser.add_argument("--port", type=_bounded(1, 65535, "--port"), default=3130)

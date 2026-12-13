@@ -8,7 +8,7 @@ class AuthorNumberTest(unittest.TestCase):
         post = lambda v: {"author": {"karma": v}}
         self.assertEqual(reads._author_number(post(40), "karma"), 40)
         self.assertEqual(reads._author_number(post(40.0), "karma"), 40)
-        for bad in (float("inf"), float("-inf"), float("nan"), 40.9, -5, True, "40", 10**13):
+        for bad in (float("inf"), float("-inf"), float("nan"), 40.9, -5, True, "40", 10**13, 10**400):
             self.assertIsNone(reads._author_number(post(bad), "karma"), bad)
         # A bad first spelling does not hide a readable second one.
         both = {"author": {"followerCount": float("inf"), "follower_count": 31}}

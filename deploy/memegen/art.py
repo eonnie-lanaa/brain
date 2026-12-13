@@ -17,7 +17,7 @@ the service fetches nothing from the internet.
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 ART_PREFIX = "http://teeny-art/"
 #: The mounted folders, by the first part of the URL's path.
@@ -26,10 +26,19 @@ EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def url_for(folder: str, relative: str) -> str:
-    """The address the service reads `relative` (under `folder`) at."""
+    """The address the service reads `relative` (under `folder`) at: each
+    part quoted, so a name with a space, `#`, `?` or `%` still names that
+    file when `local_path` reads the address back. A relative that is
+    empty, absolute, climbs out with `..`, or carries a backslash or NUL
+    names nothing under the folder, so it is refused here rather than
+    handed out as an address `local_path` must refuse."""
     if folder not in FOLDERS:
         raise ValueError(f"not a mounted folder: {folder!r}")
-    return ART_PREFIX + folder + "/" + "/".join(PurePosixPath(relative).parts)
+    path = PurePosixPath(relative)
+    if (not relative or path.is_absolute() or ".." in path.parts
+            or "\\" in relative or "\x00" in relative):
+        raise ValueError(f"not a picture under {folder}: {relative!r}")
+    return ART_PREFIX + folder + "/" + "/".join(quote(p, safe="") for p in path.parts)
 
 
 def local_path(url: str, root: Path, limit: int) -> Path | None:

@@ -39,6 +39,16 @@ class InjectionUrlsafeBase64Test(unittest.TestCase):
             rules = [hit.rule for hit in injection.scan(text, "body")]
             self.assertIn("encoded_payload", rules, text[:24])
 
+    def test_a_urlsafe_payload_behind_many_segments_still_reads(self):
+        # No padding, and neighbours on both sides: the exact span is the
+        # only candidate that decodes, however many hyphen segments the
+        # left neighbour has.
+        urlsafe = base64.urlsafe_b64encode(WORDS).decode().rstrip("=")
+        for segments in (17, 30):
+            text = "note " + "a-" * segments + urlsafe + "-end"
+            rules = [hit.rule for hit in injection.scan(text, "body")]
+            self.assertIn("encoded_payload", rules, segments)
+
     def test_the_standard_spelling_still_reads_and_a_slug_does_not(self):
         blob = base64.b64encode(WORDS).decode()
         rules = [hit.rule for hit in injection.scan(f"look at this {blob} please", "body")]

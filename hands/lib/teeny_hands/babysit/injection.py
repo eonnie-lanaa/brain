@@ -213,38 +213,50 @@ def _candidates(blob: str) -> list[str]:
     """The blob, and the payload inside it when a hyphen/underscore
     neighbour (`x-<blob>`, `my-token-<blob>`, `<blob>-end`) was absorbed
     into the run: the piece after or before every mark, each segment
-    between marks, and the span between a mark near the start and one
-    near the end, so neighbours on both sides peel off too. A piece
-    mixing the two alphabets is no single encoding and is not offered."""
+    between marks, and the span between every pair of marks, so
+    neighbours on both sides peel off however many segments they have.
+    A piece mixing the two alphabets is no single encoding and is not
+    offered; that rule and the 80-char floor prune the span search."""
     out = [blob]
-    seen = {blob}
+    seen = {(0, len(blob))}
+    seen_text = {blob}
     marks = [i for i, ch in enumerate(blob) if ch in "-_"]
     if not marks:
         return out
-    plus = [i for i, ch in enumerate(blob) if ch in "+/"]
+    # Prefix counts, so the mixed-alphabet prune stays cheap per span.
+    plus_before = [0] * (len(blob) + 1)
+    for i, ch in enumerate(blob):
+        plus_before[i + 1] = plus_before[i] + (ch in "+/")
 
-    def offer(start: int, end: int) -> None:
-        cand = blob[start:end]
-        if len(cand.rstrip("=")) < 80 or cand in seen:
+    def offer(start: int, end: int, inner_mark: bool) -> None:
+        if (start, end) in seen:
+            return
+        trimmed = end
+        while trimmed > start and blob[trimmed - 1] == "=":
+            trimmed -= 1
+        if trimmed - start < 80:
             return
         # One alphabet or the other, as `_decoded` reads it: a piece with
         # both `+`/`/` and an inner `-`/`_` cannot be the payload.
-        inner_mark = any(start < m < end for m in marks)
-        if inner_mark and any(start <= i < end for i in plus):
+        if inner_mark and plus_before[end] > plus_before[start]:
             return
-        seen.add(cand)
+        cand = blob[start:end]
+        if cand in seen_text:
+            return
+        seen.add((start, end))
+        seen_text.add(cand)
         out.append(cand)
 
-    for mark in marks:
-        offer(mark + 1, len(blob))
-        offer(0, mark)
+    for index, mark in enumerate(marks):
+        offer(mark + 1, len(blob), index + 1 < len(marks))
+        offer(0, mark, index > 0)
     bounds = [-1, *marks, len(blob)]
     for left, right in zip(bounds, bounds[1:]):
-        offer(left + 1, right)
-    for left in marks[:16]:
-        for right in marks[-16:]:
-            if left < right:
-                offer(left + 1, right)
+        offer(left + 1, right, False)
+    for index, left in enumerate(marks):
+        for right in marks[index + 1:]:
+            if right - left - 1 >= 80:
+                offer(left + 1, right, right != marks[index + 1])
     return out
 
 

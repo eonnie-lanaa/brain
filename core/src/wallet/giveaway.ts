@@ -387,9 +387,9 @@ function parseExact(text: string): unknown {
 }
 
 function readObject(op: string, input: string, fields: string[], required: string[]): Record<string, unknown> {
+  if (hasDuplicateKeys(input)) throw new GiveawayError(`bad ${op} request: duplicate field`);
   let parsed: unknown;
   try {
-    if (hasDuplicateKeys(input)) throw new GiveawayError(`bad ${op} request: duplicate field`);
     parsed = parseExact(input);
   } catch (error) {
     throw new GiveawayError(`bad ${op} request: ${(error as Error).message}`);

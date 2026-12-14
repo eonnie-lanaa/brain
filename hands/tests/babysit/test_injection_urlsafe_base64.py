@@ -61,6 +61,17 @@ class InjectionUrlsafeBase64Test(unittest.TestCase):
             self.assertEqual(injection.scan(blob, "body"), [])
             self.assertLess(time.monotonic() - started, 5.0)
 
+    def test_decoy_segments_cannot_spend_the_search_before_the_payload(self):
+        # Varied 40-char segments each make a qualifying two-segment
+        # span; past the old 512-offer cap those decoys used to end
+        # the search before the payload's span was ever offered.
+        urlsafe = base64.urlsafe_b64encode(WORDS).decode().rstrip("=")
+        for segments in (550, 600):
+            decoys = "-".join(f"{i:04d}" + "a" * 36 for i in range(segments))
+            text = f"note {decoys}-{urlsafe}-end"
+            rules = [hit.rule for hit in injection.scan(text, "body")]
+            self.assertIn("encoded_payload", rules, segments)
+
     def test_the_standard_spelling_still_reads_and_a_slug_does_not(self):
         blob = base64.b64encode(WORDS).decode()
         rules = [hit.rule for hit in injection.scan(f"look at this {blob} please", "body")]

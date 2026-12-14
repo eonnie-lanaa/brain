@@ -209,57 +209,60 @@ def _phrase_hits(text: str, where: str, rules: Iterable[str] | None = None) -> l
     return hits
 
 
-#: Bounds on the neighbour-peeling search in `_candidates`: a scanner
-#: reading untrusted text must not stall on mark-dense junk, so the
-#: span search offers at most this many pieces, none longer than this,
-#: and examines at most this many segment windows. The blob itself is
-#: always offered whole, however long it is.
-_MAX_PEEL_CANDIDATES = 512
+#: Bounds on the neighbour-peeling search in `_candidate_spans`: a
+#: scanner reading untrusted text must not stall on mark-dense junk,
+#: so no span offered is longer than this, at most this many segment
+#: windows are examined, and `scan` attempts at most this many
+#: characters of decoding across the spans of one blob. The blob
+#: itself is always read whole, however long it is. There is no cap
+#: on how many spans may be *tried*: a cap on offers let decoy spans
+#: spend the budget before the payload's own span was reached, so a
+#: non-decoding span costs one decode attempt, not budget.
 _MAX_PEEL_LENGTH = 4096
 _MAX_PEEL_WINDOWS = 300_000
+_MAX_PEEL_DECODE_CHARS = 8_000_000
+#: How many pieces `_candidates` materialises for a caller that wants
+#: the list; `scan` walks the generator instead and stops at a hit.
+_MAX_PEEL_CANDIDATES = 512
 
 
-def _candidates(blob: str) -> list[str]:
-    """The blob, and the payload inside it when a hyphen/underscore
+def _candidate_spans(blob: str) -> Iterable[str]:
+    """The blob, then the payload inside it when a hyphen/underscore
     neighbour (`x-<blob>`, `my-token-<blob>`, `<blob>-end`) was absorbed
     into the run: every segment-aligned span, so neighbours on both
     sides peel off however many segments they have. A piece mixing the
-    two alphabets is no single encoding and is not offered.
+    two alphabets is no single encoding and is not offered, and neither
+    is one whose length no base64 spelling can have.
 
     The search is bounded, because the blob is untrusted text: spans
     are offered shortest-segment-count first (a payload is a handful
     of segments; mark-dense junk needs dozens of segments to reach
-    the 80-char floor), and the offer, length and window budgets
-    above cap the work however many marks the blob carries."""
-    out = [blob]
+    the 80-char floor), and the length and window budgets above cap
+    the work however many marks the blob carries. It is a generator
+    so `scan` can decode as it goes and stop at the first hit: decoy
+    spans before the payload cost a decode attempt each, and cannot
+    spend a budget that keeps the payload from being reached."""
+    yield blob
     seen = {(0, len(blob))}
-    seen_text = {blob}
     marks = [i for i, ch in enumerate(blob) if ch in "-_"]
     if not marks:
-        return out
+        return
     # Prefix counts, so the mixed-alphabet prune stays cheap per span.
     plus_before = [0] * (len(blob) + 1)
     for i, ch in enumerate(blob):
         plus_before[i + 1] = plus_before[i] + (ch in "+/")
 
-    def offer(start: int, end: int) -> bool:
-        """Offer one span; False when the offer budget is spent."""
-        if len(out) > _MAX_PEEL_CANDIDATES:
-            return False
+    def offer(start: int, end: int) -> str | None:
+        """The span at these bounds, or None when it cannot be a payload."""
         if (start, end) in seen or end - start > _MAX_PEEL_LENGTH:
-            return True
+            return None
         trimmed = end
         while trimmed > start and blob[trimmed - 1] == "=":
             trimmed -= 1
-        if trimmed - start < 80:
-            return True
-        cand = blob[start:end]
-        if cand in seen_text:
-            return True
+        if trimmed - start < 80 or (trimmed - start) % 4 == 1:
+            return None
         seen.add((start, end))
-        seen_text.add(cand)
-        out.append(cand)
-        return True
+        return blob[start:end]
 
     bounds = [-1, *marks, len(blob)]
     segments = len(bounds) - 1
@@ -271,15 +274,27 @@ def _candidates(blob: str) -> list[str]:
         for index in range(segments - count + 1):
             windows += 1
             if windows > _MAX_PEEL_WINDOWS:
-                return out
+                return
             start, end = bounds[index] + 1, bounds[index + count]
             if end - start < 80 or end - start > _MAX_PEEL_LENGTH:
                 continue
             # Mixed alphabets: an inner mark (count > 1) plus a `+`/`/`.
             if count > 1 and plus_before[end] > plus_before[start]:
                 continue
-            if not offer(start, end):
-                return out
+            cand = offer(start, end)
+            if cand is not None:
+                yield cand
+
+
+def _candidates(blob: str) -> list[str]:
+    """The first pieces of `_candidate_spans`, materialised and capped;
+    `scan` itself walks the generator so no cap can starve a payload
+    sitting behind decoy spans."""
+    out = []
+    for cand in _candidate_spans(blob):
+        out.append(cand)
+        if len(out) > _MAX_PEEL_CANDIDATES:
+            break
     return out
 
 
@@ -336,7 +351,12 @@ def scan(text: str, where: str, *, prose: bool = True, rules: Iterable[str] | No
                 hits.append(Hit("hidden_comment", where, _digest(inner)))
                 break
         for blob in _BASE64.finditer(folded):
-            for cand in _candidates(blob.group(0)):
+            examined = 0
+            for index, cand in enumerate(_candidate_spans(blob.group(0))):
+                if index:
+                    examined += len(cand)
+                    if examined > _MAX_PEEL_DECODE_CHARS:
+                        break
                 decoded = _decoded(cand)
                 if decoded is not None and _phrase_hits(fold(decoded), where):
                     hits.append(Hit("encoded_payload", where, _digest(cand)))

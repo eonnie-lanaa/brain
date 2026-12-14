@@ -24,6 +24,13 @@ class ExpiryFiniteTest(unittest.TestCase):
         for at in (math.inf, -math.inf, math.nan, 10**30, -1, True, "soon"):
             row = {"expires_at": None, "at": at}
             self.assertEqual(expiry._ends(row, NOW), 0.0, at)
+        for expires_at in (math.inf, -math.inf, math.nan, 10**400):
+            row = {"expires_at": expires_at, "at": math.nan}
+            self.assertEqual(expiry._ends(row, NOW), 0.0, expires_at)
+            row = {"expires_at": expires_at, "at": NOW - 600}
+            self.assertEqual(expiry._ends(row, NOW), NOW - 600 + expiry.CHALLENGE_SECS, expires_at)
+        row = {"expires_at": None, "at": 10**400}
+        self.assertEqual(expiry._ends(row, NOW), 0.0)
         row = {"expires_at": "9999-12-31T23:59:59Z", "at": math.nan}
         self.assertEqual(expiry._ends(row, NOW), 0.0)
 

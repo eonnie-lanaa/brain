@@ -81,7 +81,7 @@ def _ends(row: Json, now: float) -> float:
     if ends is not None and math.isfinite(ends) and ends <= now + 366 * 86400:
         return ends
     at = row["at"]
-    if isinstance(at, (int, float)) and not isinstance(at, bool) and math.isfinite(at) and 0 <= at <= now + 86400:
+    if isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= at <= now + 86400 and math.isfinite(at):
         return float(at) + CHALLENGE_SECS
     return 0.0
 

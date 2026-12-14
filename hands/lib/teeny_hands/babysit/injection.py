@@ -210,15 +210,41 @@ def _phrase_hits(text: str, where: str, rules: Iterable[str] | None = None) -> l
 
 
 def _candidates(blob: str) -> list[str]:
-    """The blob, and the payload inside it when a short hyphen/underscore
-    neighbour (`x-<blob>`, `<blob>-end`) was absorbed into the run."""
+    """The blob, and the payload inside it when a hyphen/underscore
+    neighbour (`x-<blob>`, `my-token-<blob>`, `<blob>-end`) was absorbed
+    into the run: the piece after or before every mark, each segment
+    between marks, and the span between a mark near the start and one
+    near the end, so neighbours on both sides peel off too. A piece
+    mixing the two alphabets is no single encoding and is not offered."""
     out = [blob]
+    seen = {blob}
     marks = [i for i, ch in enumerate(blob) if ch in "-_"]
-    if marks:
-        for cand in (blob[marks[0] + 1:], blob[:marks[-1]],
-                     blob[marks[0] + 1:marks[-1]]):
-            if len(cand.rstrip("=")) >= 80 and cand not in out:
-                out.append(cand)
+    if not marks:
+        return out
+    plus = [i for i, ch in enumerate(blob) if ch in "+/"]
+
+    def offer(start: int, end: int) -> None:
+        cand = blob[start:end]
+        if len(cand.rstrip("=")) < 80 or cand in seen:
+            return
+        # One alphabet or the other, as `_decoded` reads it: a piece with
+        # both `+`/`/` and an inner `-`/`_` cannot be the payload.
+        inner_mark = any(start < m < end for m in marks)
+        if inner_mark and any(start <= i < end for i in plus):
+            return
+        seen.add(cand)
+        out.append(cand)
+
+    for mark in marks:
+        offer(mark + 1, len(blob))
+        offer(0, mark)
+    bounds = [-1, *marks, len(blob)]
+    for left, right in zip(bounds, bounds[1:]):
+        offer(left + 1, right)
+    for left in marks[:16]:
+        for right in marks[-16:]:
+            if left < right:
+                offer(left + 1, right)
     return out
 
 

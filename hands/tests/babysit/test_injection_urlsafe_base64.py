@@ -29,11 +29,24 @@ class InjectionUrlsafeBase64Test(unittest.TestCase):
             rules = [hit.rule for hit in injection.scan(text, "body")]
             self.assertIn("encoded_payload", rules, text[:24])
 
+    def test_a_payload_after_a_multi_segment_neighbour_still_reads(self):
+        urlsafe = base64.urlsafe_b64encode(WORDS).decode()
+        standard = base64.b64encode(WORDS).decode()
+        for text in (f"note my-token-{urlsafe}", f"note my-token-{standard}",
+                     f"note a-b-c-{standard}", f"note docs-v1-{standard}",
+                     f"note my-token-{urlsafe}-end-here",
+                     f"note my-token-{standard}-end-here"):
+            rules = [hit.rule for hit in injection.scan(text, "body")]
+            self.assertIn("encoded_payload", rules, text[:24])
+
     def test_the_standard_spelling_still_reads_and_a_slug_does_not(self):
         blob = base64.b64encode(WORDS).decode()
         rules = [hit.rule for hit in injection.scan(f"look at this {blob} please", "body")]
         self.assertIn("encoded_payload", rules)
-        slug = "a-very-long-hyphenated-slug-that-is-not-a-payload-at-all-just-words-here-ok"
+        slug = ("a-very-long-hyphenated-slug-that-is-not-a-payload-at-all"
+                "-just-words-here-ok-and-more-words-besides")
+        self.assertGreaterEqual(len(slug), 80)
+        self.assertIsNotNone(injection._BASE64.search(slug))
         self.assertEqual(injection.scan(slug, "body"), [])
 
 

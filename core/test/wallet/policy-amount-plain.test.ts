@@ -13,7 +13,8 @@ describe("a policy amount is at most 78 plain digits", () => {
 
   it("reads an overlong mint total as the huge sentinel and refuses an overlong debit", () => {
     expect(mintAmount({ mint: "m", amountRaw: "42" })).toBe(42n);
-    expect(mintAmount({ mint: "m", amountRaw: "9".repeat(5000) })).toBe((1n << 128n) - 1n);
+    expect(mintAmount({ mint: "m", amountRaw: "9".repeat(5000) })).toBe(10n ** 78n);
+    expect(mintAmount({ mint: "m", amountRaw: "9".repeat(79) })).toBeGreaterThan(mintAmount({ mint: "m", amountRaw: "9".repeat(78) }));
     expect(() => checkDeclared({ totals: [] }, [{ mint: "m", amountRaw: "42" }])).not.toThrow();
     expect(() => checkDeclared({ totals: [] }, [{ mint: "m", amountRaw: "9".repeat(5000) }])).toThrow(/not a whole number/);
   });

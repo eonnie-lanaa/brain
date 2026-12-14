@@ -299,7 +299,7 @@ export interface MintTotal {
 }
 
 export function mintAmount(total: MintTotal): bigint {
-  return /^\s*\d{1,78}\s*$/.test(total.amountRaw) ? BigInt(total.amountRaw.trim()) : (1n << 128n) - 1n;
+  return /^\s*\d{1,78}\s*$/.test(total.amountRaw) ? BigInt(total.amountRaw.trim()) : 10n ** 78n;
 }
 
 export interface ProgramSummaryFacts {

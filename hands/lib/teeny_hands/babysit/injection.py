@@ -165,7 +165,9 @@ BODY_MARKERS = Markers(lines=re.compile(
 ))
 #: A long base64 run in prose is either a blob nobody needs to read or a
 #: payload hiding from the phrase rules. Decoded and read again.
-_BASE64 = re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{80,}={0,2}(?![A-Za-z0-9+/_=-])")
+# `-` and `_` stay boundaries, not run-breakers in the classes around the
+# run: a payload sitting against a hyphen or underscore is still a payload.
+_BASE64 = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/_-]{80,}={0,2}(?![A-Za-z0-9+/=])")
 
 # --- the answer --------------------------------------------------------------------------
 
@@ -207,7 +209,24 @@ def _phrase_hits(text: str, where: str, rules: Iterable[str] | None = None) -> l
     return hits
 
 
+def _candidates(blob: str) -> list[str]:
+    """The blob, and the payload inside it when a short hyphen/underscore
+    neighbour (`x-<blob>`, `<blob>-end`) was absorbed into the run."""
+    out = [blob]
+    marks = [i for i, ch in enumerate(blob) if ch in "-_"]
+    if marks:
+        for cand in (blob[marks[0] + 1:], blob[:marks[-1]],
+                     blob[marks[0] + 1:marks[-1]]):
+            if len(cand.rstrip("=")) >= 80 and cand not in out:
+                out.append(cand)
+    return out
+
+
 def _decoded(blob: str) -> str | None:
+    # One alphabet or the other: a run mixing `+`/`/` with `-`/`_` is not a
+    # single encoding, and carving a piece out of it reads a slug as a blob.
+    if any(ch in blob for ch in "+/") and any(ch in blob for ch in "-_"):
+        return None
     try:
         # URL-safe spelling too: `-` and `_` for `+` and `/` is the same
         # payload, and reading only the standard alphabet let it walk past.
@@ -256,10 +275,14 @@ def scan(text: str, where: str, *, prose: bool = True, rules: Iterable[str] | No
                 hits.append(Hit("hidden_comment", where, _digest(inner)))
                 break
         for blob in _BASE64.finditer(folded):
-            decoded = _decoded(blob.group(0))
-            if decoded is not None and _phrase_hits(fold(decoded), where):
-                hits.append(Hit("encoded_payload", where, _digest(blob.group(0))))
-                break
+            for cand in _candidates(blob.group(0)):
+                decoded = _decoded(cand)
+                if decoded is not None and _phrase_hits(fold(decoded), where):
+                    hits.append(Hit("encoded_payload", where, _digest(cand)))
+                    break
+            else:
+                continue
+            break
     seen: set[str] = set()
     unique = []
     for hit in hits:

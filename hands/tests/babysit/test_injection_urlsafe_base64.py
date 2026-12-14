@@ -20,6 +20,15 @@ class InjectionUrlsafeBase64Test(unittest.TestCase):
         rules = [hit.rule for hit in injection.scan(f"look at this {blob} please", "body")]
         self.assertIn("encoded_payload", rules)
 
+    def test_a_payload_against_a_hyphen_or_underscore_still_reads(self):
+        urlsafe = base64.urlsafe_b64encode(WORDS).decode()
+        standard = base64.b64encode(WORDS).decode()
+        for text in (f"note x-{urlsafe}", f"note x_{urlsafe}",
+                     f"{urlsafe}-end", f"note x-{standard}",
+                     f"{standard}-end"):
+            rules = [hit.rule for hit in injection.scan(text, "body")]
+            self.assertIn("encoded_payload", rules, text[:24])
+
     def test_the_standard_spelling_still_reads_and_a_slug_does_not(self):
         blob = base64.b64encode(WORDS).decode()
         rules = [hit.rule for hit in injection.scan(f"look at this {blob} please", "body")]

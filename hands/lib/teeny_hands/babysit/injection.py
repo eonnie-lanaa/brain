@@ -247,6 +247,15 @@ def _candidate_spans(blob: str) -> Iterable[str]:
     marks = [i for i, ch in enumerate(blob) if ch in "-_"]
     if not marks:
         return
+    # A maximal standard-alphabet run beside a separator is a payload
+    # in its own right, however long: before `-`/`_` joined the run,
+    # the hyphen ended it and the payload read whole, so the peel
+    # length bound must not discard it now. These runs are disjoint
+    # pieces of the blob, so offering each once stays linear.
+    for run in re.finditer(r"[A-Za-z0-9+/]{80,}={0,2}", blob):
+        if (run.start(), run.end()) not in seen:
+            seen.add((run.start(), run.end()))
+            yield run.group(0)
     # Prefix counts, so the mixed-alphabet prune stays cheap per span.
     plus_before = [0] * (len(blob) + 1)
     for i, ch in enumerate(blob):

@@ -72,6 +72,15 @@ class InjectionUrlsafeBase64Test(unittest.TestCase):
             rules = [hit.rule for hit in injection.scan(text, "body")]
             self.assertIn("encoded_payload", rules, segments)
 
+    def test_a_long_standard_payload_beside_a_separator_still_reads(self):
+        # Longer than the peel bound: the hyphen used to end the run,
+        # so this payload read whole before `-` joined the alphabet.
+        blob = base64.b64encode(WORDS + b" " * 3100).decode()
+        self.assertGreater(len(blob), injection._MAX_PEEL_LENGTH)
+        for text in (f"note x-{blob}", f"{blob}-end"):
+            rules = [hit.rule for hit in injection.scan(text, "body")]
+            self.assertIn("encoded_payload", rules, text[:24])
+
     def test_the_standard_spelling_still_reads_and_a_slug_does_not(self):
         blob = base64.b64encode(WORDS).decode()
         rules = [hit.rule for hit in injection.scan(f"look at this {blob} please", "body")]

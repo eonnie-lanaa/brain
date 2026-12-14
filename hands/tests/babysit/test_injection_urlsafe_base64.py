@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -48,6 +49,17 @@ class InjectionUrlsafeBase64Test(unittest.TestCase):
             text = "note " + "a-" * segments + urlsafe + "-end"
             rules = [hit.rule for hit in injection.scan(text, "body")]
             self.assertIn("encoded_payload", rules, segments)
+
+    def test_mark_dense_junk_does_not_stall_the_scan(self):
+        # The peel search is bounded: hyphen junk that used to grow
+        # quadratically (4000 marks took ~16 s) stays fast and clean,
+        # and the candidate count itself is capped.
+        for marks in (4000, 8000):
+            blob = "x-" * marks
+            self.assertLessEqual(len(injection._candidates(blob)), 513)
+            started = time.monotonic()
+            self.assertEqual(injection.scan(blob, "body"), [])
+            self.assertLess(time.monotonic() - started, 5.0)
 
     def test_the_standard_spelling_still_reads_and_a_slug_does_not(self):
         blob = base64.b64encode(WORDS).decode()

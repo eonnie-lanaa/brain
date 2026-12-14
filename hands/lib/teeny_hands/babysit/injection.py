@@ -209,14 +209,28 @@ def _phrase_hits(text: str, where: str, rules: Iterable[str] | None = None) -> l
     return hits
 
 
+#: Bounds on the neighbour-peeling search in `_candidates`: a scanner
+#: reading untrusted text must not stall on mark-dense junk, so the
+#: span search offers at most this many pieces, none longer than this,
+#: and examines at most this many segment windows. The blob itself is
+#: always offered whole, however long it is.
+_MAX_PEEL_CANDIDATES = 512
+_MAX_PEEL_LENGTH = 4096
+_MAX_PEEL_WINDOWS = 300_000
+
+
 def _candidates(blob: str) -> list[str]:
     """The blob, and the payload inside it when a hyphen/underscore
     neighbour (`x-<blob>`, `my-token-<blob>`, `<blob>-end`) was absorbed
-    into the run: the piece after or before every mark, each segment
-    between marks, and the span between every pair of marks, so
-    neighbours on both sides peel off however many segments they have.
-    A piece mixing the two alphabets is no single encoding and is not
-    offered; that rule and the 80-char floor prune the span search."""
+    into the run: every segment-aligned span, so neighbours on both
+    sides peel off however many segments they have. A piece mixing the
+    two alphabets is no single encoding and is not offered.
+
+    The search is bounded, because the blob is untrusted text: spans
+    are offered shortest-segment-count first (a payload is a handful
+    of segments; mark-dense junk needs dozens of segments to reach
+    the 80-char floor), and the offer, length and window budgets
+    above cap the work however many marks the blob carries."""
     out = [blob]
     seen = {(0, len(blob))}
     seen_text = {blob}
@@ -228,35 +242,44 @@ def _candidates(blob: str) -> list[str]:
     for i, ch in enumerate(blob):
         plus_before[i + 1] = plus_before[i] + (ch in "+/")
 
-    def offer(start: int, end: int, inner_mark: bool) -> None:
-        if (start, end) in seen:
-            return
+    def offer(start: int, end: int) -> bool:
+        """Offer one span; False when the offer budget is spent."""
+        if len(out) > _MAX_PEEL_CANDIDATES:
+            return False
+        if (start, end) in seen or end - start > _MAX_PEEL_LENGTH:
+            return True
         trimmed = end
         while trimmed > start and blob[trimmed - 1] == "=":
             trimmed -= 1
         if trimmed - start < 80:
-            return
-        # One alphabet or the other, as `_decoded` reads it: a piece with
-        # both `+`/`/` and an inner `-`/`_` cannot be the payload.
-        if inner_mark and plus_before[end] > plus_before[start]:
-            return
+            return True
         cand = blob[start:end]
         if cand in seen_text:
-            return
+            return True
         seen.add((start, end))
         seen_text.add(cand)
         out.append(cand)
+        return True
 
-    for index, mark in enumerate(marks):
-        offer(mark + 1, len(blob), index + 1 < len(marks))
-        offer(0, mark, index > 0)
     bounds = [-1, *marks, len(blob)]
-    for left, right in zip(bounds, bounds[1:]):
-        offer(left + 1, right, False)
-    for index, left in enumerate(marks):
-        for right in marks[index + 1:]:
-            if right - left - 1 >= 80:
-                offer(left + 1, right, right != marks[index + 1])
+    segments = len(bounds) - 1
+    longest = max(bounds[i + 1] - bounds[i] - 1 for i in range(segments))
+    # Fewest segments that can reach the 80-char floor at all.
+    first = max(1, 81 // (longest + 1))
+    windows = 0
+    for count in range(first, segments + 1):
+        for index in range(segments - count + 1):
+            windows += 1
+            if windows > _MAX_PEEL_WINDOWS:
+                return out
+            start, end = bounds[index] + 1, bounds[index + count]
+            if end - start < 80 or end - start > _MAX_PEEL_LENGTH:
+                continue
+            # Mixed alphabets: an inner mark (count > 1) plus a `+`/`/`.
+            if count > 1 and plus_before[end] > plus_before[start]:
+                continue
+            if not offer(start, end):
+                return out
     return out
 
 

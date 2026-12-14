@@ -2,14 +2,9 @@
 
 from __future__ import annotations
 
-import os
-import sys
-import unittest
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
-from teeny_hands import hand  # noqa: E402
-from teeny_hands.mail import reads  # noqa: E402
+from .support import Scratch
+from teeny_hands import hand
+from teeny_hands.mail import reads
 
 
 class FakeApi:
@@ -26,11 +21,7 @@ class FakeApi:
         return {"message_id": "<m1@x>", "subject": "Verify", "text": "Your code is 551234"}
 
 
-class ReadsDomainPlainTest(unittest.TestCase):
-    def setUp(self):
-        os.environ["AGENTMAIL_INBOX"] = "teeny@agentmail.to"
-        self.addCleanup(os.environ.pop, "AGENTMAIL_INBOX", None)
-
+class ReadsDomainPlainTest(Scratch):
     def test_an_empty_domain_filter_is_refused_before_any_read(self):
         for bad in ("@", " ", " @ ", ".moltbook.com", "moltbook..com", "a@moltbook.com"):
             api = FakeApi()
@@ -42,7 +33,3 @@ class ReadsDomainPlainTest(unittest.TestCase):
         out = reads.recent_codes(30, "@Moltbook.com", FakeApi())
         self.assertEqual([f["message_id"] for f in out["found"]], ["<m1@x>"])
         self.assertEqual(out["from_domain"], "moltbook.com")
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -44,7 +44,7 @@ export function countsAgainstCaps(status: LedgerStatus): boolean {
 
 /** The amount as an integer; an unparseable amount reads as huge so it can only make a cap stricter. */
 export function recordAmount(record: LedgerRecord): bigint {
-  return /^\s*\d{1,78}\s*$/.test(record.amountRaw) ? BigInt(record.amountRaw.trim()) : (1n << 128n) - 1n;
+  return /^\s*\d{1,78}\s*$/.test(record.amountRaw) ? BigInt(record.amountRaw.trim()) : 10n ** 78n;
 }
 
 export class SpendLedger {

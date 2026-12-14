@@ -8,8 +8,9 @@ describe("a ledger amount is at most 78 plain digits", () => {
     expect(recordAmount(record("42"))).toBe(42n);
     expect(recordAmount(record(" 42 "))).toBe(42n);
     expect(recordAmount(record("9".repeat(78)))).toBe(BigInt("9".repeat(78)));
-    expect(recordAmount(record("9".repeat(79)))).toBe((1n << 128n) - 1n);
-    expect(recordAmount(record("9".repeat(5000)))).toBe((1n << 128n) - 1n);
-    expect(recordAmount(record("-5"))).toBe((1n << 128n) - 1n);
+    expect(recordAmount(record("9".repeat(79)))).toBe(10n ** 78n);
+    expect(recordAmount(record("9".repeat(5000)))).toBe(10n ** 78n);
+    expect(recordAmount(record("-5"))).toBe(10n ** 78n);
+    expect(recordAmount(record("9".repeat(79)))).toBeGreaterThan(recordAmount(record("9".repeat(78))));
   });
 });

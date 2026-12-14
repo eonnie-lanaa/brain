@@ -165,7 +165,7 @@ BODY_MARKERS = Markers(lines=re.compile(
 ))
 #: A long base64 run in prose is either a blob nobody needs to read or a
 #: payload hiding from the phrase rules. Decoded and read again.
-_BASE64 = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{80,}={0,2}(?![A-Za-z0-9+/=])")
+_BASE64 = re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{80,}={0,2}(?![A-Za-z0-9+/_=-])")
 
 # --- the answer --------------------------------------------------------------------------
 
@@ -209,7 +209,10 @@ def _phrase_hits(text: str, where: str, rules: Iterable[str] | None = None) -> l
 
 def _decoded(blob: str) -> str | None:
     try:
-        raw = base64.b64decode(blob + "=" * (-len(blob) % 4), validate=True)
+        # URL-safe spelling too: `-` and `_` for `+` and `/` is the same
+        # payload, and reading only the standard alphabet let it walk past.
+        plain = blob.translate(str.maketrans("-_", "+/"))
+        raw = base64.b64decode(plain + "=" * (-len(plain) % 4), validate=True)
     except (binascii.Error, ValueError):
         return None
     try:

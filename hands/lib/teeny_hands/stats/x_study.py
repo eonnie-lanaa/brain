@@ -51,6 +51,15 @@ def _num(value: Any) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
+def _at(value: Any) -> float | None:
+    """A write's time as epoch seconds, or None: a plain finite number inside
+    the representable epoch, so an absurd-but-finite `at` (milliseconds
+    stored as seconds, 10**15, 1e30) reads as unmeasured instead of
+    crashing `datetime.fromtimestamp`."""
+    at = _num(value)
+    return at if at is not None and 0 <= at <= 253_402_300_799 else None
+
+
 def _avg(values: list[float]) -> int | float:
     kept = [v for v in (_num(value) for value in values) if v is not None]
     value = round(sum(kept) / len(kept), 1) if kept else 0
@@ -98,7 +107,7 @@ def _spread(groups: list, most: int = GROUPS_SHOWN) -> list:
 
 
 def _post_line(w: Json) -> str:
-    at = _num(w.get("at"))
+    at = _at(w.get("at"))
     when = datetime.fromtimestamp(at, timezone.utc).strftime("%m-%d") if at is not None else "-- --"
     views = f", {w['views']} views" if _num(w.get("views")) is not None else ""
     return f"{w['result']} eng{views} ({when}, {w['producer'] or 'legacy'}, {w['format'] or '-'}): \"{_clip(w['text'])}\""
@@ -137,7 +146,7 @@ def summary_lines(got: Json | None = None) -> list[str]:
     if replies:
         days_of: dict[str, set[str]] = {}
         for w in replies:
-            at = _num(w.get("at"))
+            at = _at(w.get("at"))
             if w.get("to") and at is not None:
                 day = datetime.fromtimestamp(at, timezone.utc).strftime("%Y-%m-%d")
                 days_of.setdefault(str(w["to"]).lower(), set()).add(day)
